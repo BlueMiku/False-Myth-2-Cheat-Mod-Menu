@@ -98,6 +98,21 @@ AP = enemy EXP (UDB 12 field 20) x the story percent (100 / 130 / 160 / 200 / 30
 - **Events 765 and 925** are pre-battle talk and tutorial hints for story / field battles; the battle itself still goes through 5 / 19 / 16 / 44.
 - **Event 855** is the hidden-dungeon victory (like 4 but returns to the floor with V2100021 = 0).
 
+## Battle start: how the party's HP, SP and slots are set (events 19-22, 5)
+- **Party HP:** event 20 ("主ステ代入", leader stat assignment) sets **CDB3 item 0 HP and max HP both to `CDB9.HP[leader character] + equipment max-HP bonus (CDB16 item 0 flat)`**, so a battle begins at full HP and the party's HP is simply the leader's HP stat plus gear (the early-game character 1 branch reads CDB9 item 1). Raising the leader's HP stat (CDB9 field 0) raises the whole party's pool.
+- **Max SP:** event 5 writes **CDB0 field 1 (max SP) := V2000060** at the start of every battle (582 does the same for the HUD). V2000060 is 4 at game start, 5 after the prologue, 6 for challenge fights; the hidden-dungeon victory event adds +1 / +2 per group / boss win (capped at 10), and Sebas' shop item (event 678) adds +1. CDB0 field 0 (current SP) then starts at the max.
+- **Slots:** event 20 / 21 / 22 / 15 / 13 place the leader (slot 3), partner (4), extra (5, the backline caster, which also sets CDB0 fields 12-15 to that character's Burst / Blast / Trick / Protect skill ids and its chant power from CDB9 field 5) and the two backline slots (6 / 7).
+- Event 19 then calls events 26 / 27 (enemy and ally UI), 73 (morale gauge), 75 (skill-cost table), 78 / 66 / 63 / 74 (HP, enemy HP, break gauge, SP gauges) and sets the camera.
+
+## Dual and chain timing (events 43 / 61)
+Event 43 runs every frame while V2100000 = 1. The leader's and partner's attack events store a "sense" value (V2200041 for the leader, V2200042 for the partner) when their strike lands: if both are set the **dual window (V2200043) opens for 30 frames**; if the two senses are within 50 of each other it is a **chain** (V2200064 + 1, assassin chain counter V2200096 + 1, and +3 morale while a backline chant is running). A chain locks out another one for 20 frames (V2200046). The chain count feeds the result bonus and event 91 (5-frame chain effect).
+
+## Enemy skills and enemies (UDB 13, UDB 11)
+UDB 13 enemy skills use the same layout as the party table. Kinds: 1 Burst-like (strong, big impact: 30 / 45 / 50 impact), 2 Blast-like (normal attack, impact 2), 3 Trick (interference, 100 % success, power 35-85 %). Each enemy has a "normal" skill (call event 45, 59, 132-205 ...) and optional specials; event 50 style special events call event 34 with the attack style 3 (normal events use 2). Enemy ids 1-29 are the story enemies (Goblin 1, Amda's Grudge Member 2, Mysterious Monster 3 (tutorial boss), Chiu 4, Don Chiu 5, ..., Metal Rabibo 28 (event 53 flags it as the rare enemy), Treasure Chest Slime 29). UDB 11 fields 22-25 are the enemy's Burst / Blast / Trick / Protect special event ids, 28 / 29 its second / third enemy, 30 the post-battle event.
+
+## Boss challenges (UDB 52, CDB 30, events 787 / 788 / 829)
+UDB 52 lists eight challenge bosses (Goblin Soldier, Don Chiu, Shadow Peetan, High Orc, Sakuya Jingu, Rita Lairan, Guardian Golem, Dwarf) with difficulty, boss id (UDB 12), the story prerequisite, the viewing event required, a **turn limit** (15 / 10 / 10 / 10 / 10 / 10 / 7 / 0) and the dungeon difficulty it uses. CDB 30 (12 rows) holds "shown" and "defeated" flags (written by event 788 for challenge number V2200089). The first win pays **AP 3500 / 5000 / 7000 / 10000 / 12000 / 14000 / 25000** for the seven bosses (events 790-801 play the post-win scene).
+
 ## Rewards and results
 Event 4 (and 12, 569, 760, 855): the AP gain is the enemy's **EXP (UDB 12 field 20)** times a percentage that rises with story progress (100 % up to scenario 400, 130 % from 501, 160 % from 600, 200 % from 700, 300 % after) and with dungeon difficulty, plus result bonuses: stun success +5 %, break success +10 %, chain count, speed kill +5 / +10 / +20 %, +20 % for each dungeon goal met. It then calls **event 196** with the dropped Rinnel (UDB 12 field 21) and the AP: V2000002 (Linel) += Rinnel (doubled when V2100060 "double Rinnel from battles" is set by the hidden-dungeon perk), V2000001 (AP) += AP. The chest drop uses UDB 11 field 36 and V2200077 "chest guaranteed"; the rarity roll depends on UDB 15 field 5 of the dropped equipment. Event 708 / 843 are the result screens.
 
@@ -111,13 +126,13 @@ V2000052 "in the hidden dungeon" makes events 4, 23, 34 scale enemies: **V200005
 V2200029 / 31 / 33 enemy picture numbers, V2200021 leader picture, V2200050 combo count, V2200064 chain count, V2200057 "break check this turn", V2200059 overkill mode, V2200058 magic boost level, V2200052 backline chant started, V2200063 FST magic circle, V2200066 assassination active, V2200073 / 74 stun / break success flags, V2200079 / 80 / 81 anger skill state, V2200082 who struck the killing blow, V2200002 "super tough" handling, V2100025 / 26 max / current turn, V2100020 first strike, V2100018 no battle-music switch, V2200089 hunt in progress, V2300001 adventure boost, V2000059 "drew a battle card" (hidden dungeon).
 
 ## What this makes possible (ideas, untested)
-- **Party:** CDB3 item 0 field 0 := field 1 (full HP), CDB0 field 0 := field 1 (full SP), morale (CDB3 item 0 field 12) and hustle to max, the Rinnel circle (field 17) for faster morale gain (and so a higher magic %), CDB9 stats (attack, defense, critical rate, HP) edited directly.
-- **Enemies:** CDB4 item 0 field 0 := 1 (next hit ends it), break gauge field 11 := 0 (forces a break: SP refill and x1.5), zero the anger counter (V2200080 := 0) and V2200079 := 0 to cancel an active anger skill.
-- **Damage:** the only hard limit is the 9999 per-hit cap and the formula above; attack (CDB9 field 1), the skill power (UDB 8 field 2) and the equipment percent (CDB16) scale it.
-- **Skills:** use skill 47 (assassination) to one-shot normal enemies; CDB5 learned flags (already on the menu).
-- **Rewards:** AP and Linel come from UDB 12 fields 20 / 21 times the percent table; V2100060 doubles Linel; V2200077 := 1 forces the chest; equipment EXP / Linel up % (CDB16 items 9 / 10).
-- **Defeat:** the retry values V2900040 / 41 / 42 hold the HP / SP restored on retry.
+- **Party:** CDB3 item 0 field 0 := field 1 (full HP) and CDB0 field 0 := field 1 (full SP) at any time in a battle; morale (CDB3 item 0 field 12 up to field 13) to max for the 150 % magic multiplier; the Rinnel circle (field 17) for faster morale gain.
+- **Permanent party stats:** the leader's HP (CDB9 field 0) is the party's whole HP pool; attack (field 1), defense (2), critical rate (6, in percent) and impact / resistance (3 / 4) are all in CDB9 and feed the formulas directly. **Max SP is V2000060** (cap 10 in the hidden dungeon); a "Max SP +N" cheat is a single variable write.
+- **Enemies:** CDB4 item 0 field 0 := 1 (next hit ends it), break gauge field 11 := 0 (forces a break: SP refill, x1.5, break bonus), V2200080 := 0 and V2200079 := 0 to cancel an anger skill; clear the enemy's hand (CDB1 item 2 fields := 0 with item 3 matching) to force a stun.
+- **Damage:** the 9999 per-hit cap and the formula above; attack (CDB9), skill power (UDB 8 field 2) and gear (CDB16) scale it; skill 47 (assassination) one-shots normal enemies.
+- **Rewards:** AP and Linel come from UDB 12 fields 20 / 21 times the story percent; V2100060 doubles Linel; V2200077 := 1 forces the chest; CDB16 items 9 / 10 are the gear EXP / Linel up %.
+- **Defeat:** V2900040 / 41 / 42 are the HP / SP / circle restored on retry.
 - **A battle menu:** feasible with the pause guard described above, limited to the player-turn phase.
 
 ## Not yet decoded
-the per-enemy action events (they all feed event 34), the chant stages (events 72, 186), the exact dual / chain window logic. Battles started outside dungeons (field encounters, story battles) use the same events but different preparation (events 765, 925).
+The per-enemy action animations (they only feed event 34), the exact meaning of event 34's style arguments (c1 / c2), the chant stage values (V2200052 1-3) beyond "levels 1-3 give +50 / +100 / +200 %", the partner AI (the partner acts from the player's choices), the result screens (708 / 843-845, UI only) and the voice / effect helper events (895, 906, 923).
