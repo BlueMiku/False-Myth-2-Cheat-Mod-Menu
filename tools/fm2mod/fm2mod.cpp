@@ -284,6 +284,7 @@ int main(int argc, char** argv)
 				const uint32_t PG = 2900021, WP = 2900022, PS = 2900036;              // current page, pending warp (map id), saved main-menu cursor
 				const uint32_t T31 = 2900043, T22 = 2900044;                          // saved clock/counter around a warp
 				const uint32_t LC = 2300029;                                          // latch for the controller combo
+				const uint32_t PAD_A = 301, PAD_B = 302;                              // gamepad face buttons (XInput order)
 				const uint32_t PAD_L3 = 309, PAD_R3 = 310;                            // controller open/close combo: click both sticks (codes read with the pad probe; Select+Start is taken by Steam)
 				const bool SPEED = (getenv("FM2_NO_SPEED") == nullptr);                 // walking-speed feature on/off at build time
 				const int CUSTOM_PG = SPEED ? 7 : 6;                                    // index of the custom-amount page (after the optional speed page)
@@ -558,7 +559,7 @@ int main(int argc, char** argv)
 					ev.m_name = nm;
 					ev.m_commands.clear();
 					EB b(ev.m_commands);
-					auto openBattle = [&] { b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 0); b.set(DM, 1); b.cmd(CT::BanInput, {banMask}); };
+					auto openBattle = [&] { b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 0); b.set(DM, 2); b.cmd(CT::BanInput, {banMask}); };   // DM 2 = opened in a battle (controller buttons are remapped there, see the menu loop)
 					b.ifEq(M, 0, [&]
 					{
 						b.edge(C0, KEY_OPEN, LI, openBattle);
@@ -1185,7 +1186,7 @@ int main(int argc, char** argv)
 					auto finalize = [&]
 					{
 						// V9 ("movement") is only switched back on for the FIELD menu; a menu opened by the dungeon opener (DM = 1) must leave it at 0 (the dungeon loop manages movement itself)
-						b.set(M, 0); b.set(CL, 0); b.ifEq(DM, 1, [&] { b.set(DM, 0); }, [&] { b.set(V9, 1); }, true); b.cmd(CT::BanInput, {247});
+						b.set(M, 0); b.set(CL, 0); b.ifEq(DM, 0, [&] { b.set(V9, 1); }, [&] { b.set(DM, 0); }, true); b.cmd(CT::BanInput, {247});
 						b.set(LI, 0); b.set(LX, 0); b.set(LZ, 0); b.set(LU, 0); b.set(LD, 0); b.set(LC, 0); b.set(LL, 0); b.set(LR, 0); b.set(HC, 0);
 						// pending warp: hand over to the auto-run warp event (slot 8), which does the Teleport
 						b.ifEq(WP, 0, [] {}, [&]
@@ -1203,6 +1204,17 @@ int main(int argc, char** argv)
 						// BASIC input = the engine's unified keyboard + controller input (the game's own pad config feeds it):
 						// result 8 = up, 2 = down, 10 = confirm, 11 = cancel (0 = nothing); works while BanInput is active (verified)
 						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL});
+						// In a battle the game rewrites the gamepad's OK / cancel / sub button assignments (event 923, "battle joycon layout": OK takes the player's saved SUB button), so the basic
+						// confirm never comes from the usual button. In a battle-opened menu (DM == 2) the face buttons are therefore read directly: pad A (code 301) = confirm, pad B (302) = cancel
+						// (codes from the earlier pad probe: L1 305, R1 306, Select 307, Start 308, L3 309, R3 310, i.e. XInput order A, B, X, Y = 301..304).
+						b.ifEq(DM, 2, [&]
+						{
+							b.ifEq(C0, 0, [&]
+							{
+								b.cmd(CT::InputKey, {C3, 4608, PAD_A});
+								b.ifEq(C3, PAD_A, [&] { b.set(C0, 10); }, [&] { b.cmd(CT::InputKey, {C3, 4608, PAD_B}); b.ifEq(C3, PAD_B, [&] { b.set(C0, 11); }); }, true);
+							});
+						});
 						b.cmd(CT::InputKey, {C4, 4352, KEY_OPEN});
 						b.edgeVal(C0, 8, LU, onUp);
 						b.edgeVal(C0, 2, LD, onDown);
@@ -1236,8 +1248,8 @@ int main(int argc, char** argv)
 					};
 					auto closing = [&]
 					{
-						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL}); b.cmd(CT::InputKey, {C1, 4352, KEY_OPEN}); b.cmd(CT::InputKey, {C2, 4608, PAD_L3});
-						b.ifEq(C0, 0, [&] { b.ifEq(C1, 0, [&] { b.ifEq(C2, 0, finalize); }); });
+						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL}); b.cmd(CT::InputKey, {C1, 4352, KEY_OPEN}); b.cmd(CT::InputKey, {C2, 4608, PAD_L3}); b.cmd(CT::InputKey, {C3, 4608, PAD_A}); b.cmd(CT::InputKey, {C4, 4608, PAD_B});
+						b.ifEq(C0, 0, [&] { b.ifEq(C1, 0, [&] { b.ifEq(C2, 0, [&] { b.ifEq(C3, 0, [&] { b.ifEq(C4, 0, finalize); }); }); }); });
 					};
 					b.ifEq(CL, 0, active, closing, true);
 				}
