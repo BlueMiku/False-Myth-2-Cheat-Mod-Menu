@@ -172,7 +172,7 @@ if ($Action -eq 'Install') {
 	}
 	if ($builtTemp) { Remove-Item -LiteralPath $builtTemp -Recurse -Force -ErrorAction SilentlyContinue }
 	Say ''
-	Say 'Done. Start the game normally (Steam). In the field press Insert (keyboard) or L3+R3 (controller) to open the cheat menu.'
+	Say 'Done. Start the game normally (Steam). In the field press F6 (keyboard) or L3+R3 (controller) to open the cheat menu.'
 	Say 'To undo: .\fm2-install.ps1 -Action Uninstall'
 	exit 0
 }

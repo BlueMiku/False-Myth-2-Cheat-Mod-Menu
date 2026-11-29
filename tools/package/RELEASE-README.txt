@@ -28,7 +28,7 @@ What it changes in the game folder
   Nothing else is touched.
 
 Using the cheat menu (on the field; inside a dungeon it shows the dungeon cheats; on your turn in a battle the battle cheats)
-  Open / close:  Insert (keyboard)   or   hold L3 + R3 (controller)
+  Open / close:  F6 (keyboard)   or   hold L3 + R3 (controller)
   Up/Down = select, Left/Right = change page or amount (hold to repeat), Z / Enter / pad A = use, X / Esc / pad B = back
   Pages: Currency & items, Time, Unlocks (incl. album scenes), Floor-skip flags, Map zoom, Move speed, Warp to map,
   Party / items / shop (give equipment with live search, love level, skills, shop perks).

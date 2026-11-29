@@ -1,13 +1,13 @@
-# FM2 Insert cheat menu — current state (2026-11-26)
+# FM2 cheat menu (opened with F6 since 2026-11-29; earlier builds used Insert) — current state (2026-11-26)
 
 Build: `.\tools\build-mod.ps1 [-Deploy] [-Debug]` → `mod\Data\BasicData\CommonEvent.dat` (built from the pristine unpacked original; `-Deploy` copies it into
 `testbed\Data\BasicData`). Source: `tools\fm2mod\fm2mod.cpp` (variant `MENU1`), `evbuilder.hpp`, `warp_targets.inc`.
 To undo in the testbed: copy `extracted\Data\BasicData\CommonEvent.dat` over `testbed\Data\BasicData\CommonEvent.dat`.
 
 ## Controls
-Insert opens (field only) · Up/Down move (wraps) · **Confirm** (Z / pad confirm) use · **Cancel** (X / pad cancel) back (closes from the main page) · Insert closes.
+F6 opens (field only) · Up/Down move (wraps) · **Confirm** (Z / pad confirm) use · **Cancel** (X / pad cancel) back (closes from the main page) · Insert closes.
 Navigation uses the engine's BASIC input (results 8 up / 2 down / 10 confirm / 11 cancel), which merges keyboard and the game's configured controller buttons, and keeps working under `BanInput 496` (verified). **Opening** with a controller is not done yet: needs real button codes — build with `-PadProbe` to read them (see below).
-While open the field is frozen (V2000009=0 + `BanInput 496`); closing waits until X/Insert/Z are released.
+While open the field is frozen (V2000009=0 + `BanInput 496`); closing waits until X/F6/Z are released.
 
 ## Pages
 - **Currency & items:** +10000/+100000 AP, +10000/+100000 Linel, +1000/+10000 casino coins (V47), +5 meal tickets (V45), +10 lottery tickets (2300012).
@@ -147,3 +147,6 @@ During a battle the game's state machine is V2100000: 3 = your command phase (ev
 
 ### Round 17b — battle menu in the action phase (2026-11-29) — UNTESTED
 First test: the battle menu opened only in the command phase (V2100000 == 3, event 16's selection loops), not while you attack. The attack phase is V2100000 == 1: the parallel events 17 (partner), 18 (leader), 80 (backline) and 92 (change) read the keys every frame (`InputKey` with 16 / 32 / 64 / V) and 43 advances the timers and moves the state on to the enemy turn (2). Changes: a second opener, **slot 592**, parallel while V2100000 == 1 (slot 933 keeps V2100000 == 3); and **`if M == 1 { break event }`** inserted at the very start of events 17, 18, 80, 92 and 43, so while the menu is open no key reaches the action handlers and the phase cannot end. Animations already running finish, then the battle waits. The enemy turn (V2100000 == 2) still has no opener.
+
+## Opener key changed to F6 (2026-11-29)
+The keyboard opener / closer is now **F6** (specific key read `[var, 4352, 164]`, Wolf code 100 + DirectInput scancode 0x40) instead of Insert, in all four openers (field 500, dungeon 938, battle 933 / 592) and in the menu's close check. Reason: F6 is not read by any game event (the game only reads codes 101 and 147) and, from the Wolf documentation, not used by the engine (F2 error event / clipboard, F3 debug window, F4 window size, F5 frame skip, F7 picture list, F8 info, F9 variable list, F10 pause, F11 data reload, F12 reset). Steam's overlay screenshot key is F12. The controller combo L3 + R3 is unchanged.

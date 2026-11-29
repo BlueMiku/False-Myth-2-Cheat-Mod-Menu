@@ -2,7 +2,7 @@
 
 An in-game cheat menu for **FalseMyth2** (a Wolf RPG Editor game, Steam version 1.21). It needs no injector, no memory editing and no third-party tool at runtime. The menu is built out of the game's own event system and installed by swapping three data archives for loose data folders.
 
-Press **Insert** (keyboard) or hold **L3 + R3** (controller) on the field and a menu opens over the frozen game.
+Press **F6** (keyboard) or hold **L3 + R3** (controller) on the field and a menu opens over the frozen game.
 
 > Not affiliated with the game's developer or publisher. This repository contains **no game data**: you need your own copy of the game, and the tools here build the mod from it on your machine.
 
@@ -29,10 +29,10 @@ Wolf RPG games keep their logic in *common events*: small scripts stored in `Dat
 1. **Loose data folders override archives.** The game loads `Data/BasicData`, `Data/MapData` and `Data/SystemFile` as plain folders when they exist, so no executable patching or repacking is needed. The installer moves the three original `.wolf` archives into a backup folder and copies the modified folders in; uninstall reverses it.
 2. **Event generator.** `tools/fm2mod/fm2mod.cpp` (C++20) loads the original `CommonEvent.dat` with the [WolfTL](https://github.com/Sinflower/WolfTL) `WolfRPG` headers, fills a handful of unused event slots with generated commands (via the small DSL in `evbuilder.hpp`), patches the game's walking event for the speed feature, and writes the file back. Nothing is hand-edited in a binary.
 3. **The menu is a parallel event.** One event runs every frame while a "menu open" variable is set. It draws the menu as text pictures, reads input, and dispatches the action for the selected row. Other events:
-   - *opener*: watches Insert or L3+R3 (reads keys with the `InputKey` command)
+   - *opener*: watches F6 or L3+R3 (reads keys with the `InputKey` command)
    - *freeze / zoom pin / warp*: keep the clock, zoom and teleports under control
    - *search events*: scan all 188 item names for the live search
-4. **Input.** The engine's unified "basic input" gives up/down/left/right/confirm/cancel for keyboard and pad; specific-key reads handle Insert and the search typing; `BanInput` freezes the field while the menu is open.
+4. **Input.** The engine's unified "basic input" gives up/down/left/right/confirm/cancel for keyboard and pad; specific-key reads handle F6 and the search typing; `BanInput` freezes the field while the menu is open.
 5. **Live search.** There is no text-input command that suits this, so the menu reads about 40 individual keys each frame, keeps up to 8 typed characters in spare variables, rebuilds a string, and filters names by removing the typed text from each lowercase name and checking whether the name changed.
 6. **Data discovery.** Cheats write the game's own variables and runtime databases, and equipment is given by calling the game's pickup event, so inventory and effects behave normally.
 

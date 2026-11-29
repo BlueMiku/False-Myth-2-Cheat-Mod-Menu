@@ -296,7 +296,7 @@ int main(int argc, char** argv)
 				const uint32_t SE = 2400016, SS = 2400017;                            // hero walking-speed pin: enable flag, chosen speed
 				const uint32_t WPF = 2300026, ZE = 2300027, ZV = 2300028;           // warp-event trigger flag, zoom-pin enable, pinned zoom value
 				const uint32_t C0 = 1600000, C1 = 1600001, C2 = 1600002, C3 = 1600003, C4 = 1600004; // event-local temporaries (only 0-4 exist)
-				const uint32_t KEY_INS = 310;
+				const uint32_t KEY_OPEN = 164;     // F6 (Wolf key code = 100 + DirectInput scancode 0x40). The engine and the game use F2, F3, F4, F5, F7, F8, F9, F10, F11 and F12; F6 is free
 				const uint32_t BASIC_DIR4_OK_CANCEL = 0x31;                           // basic input: 4 directions + confirm + cancel, no waiting
 				struct WT { uint32_t id, x, y, opt; const wchar_t* name; };
 				const WT targets[] = {
@@ -499,7 +499,7 @@ int main(int argc, char** argv)
 					}
 				}
 
-				// --- Event A (slot 500, id < 529 so it runs before the game's own menu-key event): Insert opens the menu
+				// --- Event A (slot 500, id < 529 so it runs before the game's own menu-key event): F6 opens the menu
 				{
 					auto& ev = ce.m_events.at(500);
 					ev.m_unknown1 = src.m_unknown1; ev.m_unknown2 = src.m_unknown2; // parallel while V9 == 1 (field)
@@ -507,7 +507,7 @@ int main(int argc, char** argv)
 					ev.m_commands.clear();
 					EB b(ev.m_commands);
 					auto openMenu = [&] { b.set(WD, 1); b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, 0); b.set(S, 0); b.set(DM, 0); b.set(V9, 0); b.cmd(CT::BanInput, {banMask}); };
-					b.edge(C0, KEY_INS, LI, openMenu);                                  // keyboard: Insert
+					b.edge(C0, KEY_OPEN, LI, openMenu);                                  // keyboard: F6
 					b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3}); // controller: hold L3 + R3 (stick clicks)
 					b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openMenu(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
 				}
@@ -528,7 +528,7 @@ int main(int argc, char** argv)
 						{
 							b.ifEq(ATTACK, 0, [&]
 							{
-								b.edge(C0, KEY_INS, LI, openDungeon);
+								b.edge(C0, KEY_OPEN, LI, openDungeon);
 								b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3});
 								b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openDungeon(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
 							});
@@ -561,7 +561,7 @@ int main(int argc, char** argv)
 					auto openBattle = [&] { b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 0); b.set(DM, 1); b.cmd(CT::BanInput, {banMask}); };
 					b.ifEq(M, 0, [&]
 					{
-						b.edge(C0, KEY_INS, LI, openBattle);
+						b.edge(C0, KEY_OPEN, LI, openBattle);
 						b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3});
 						b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openBattle(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
 					});
@@ -741,7 +741,7 @@ int main(int argc, char** argv)
 					ev.m_commands.clear();
 					EB b(ev.m_commands);
 
-					// closing hides the UI at once but keeps the freeze until X/Insert/Z are released, so the
+					// closing hides the UI at once but keeps the freeze until X/F6/Z are released, so the
 					// closing keypress can't leak into the game's own menu
 					auto close = [&]
 					{
@@ -1203,7 +1203,7 @@ int main(int argc, char** argv)
 						// BASIC input = the engine's unified keyboard + controller input (the game's own pad config feeds it):
 						// result 8 = up, 2 = down, 10 = confirm, 11 = cancel (0 = nothing); works while BanInput is active (verified)
 						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL});
-						b.cmd(CT::InputKey, {C4, 4352, KEY_INS});
+						b.cmd(CT::InputKey, {C4, 4352, KEY_OPEN});
 						b.edgeVal(C0, 8, LU, onUp);
 						b.edgeVal(C0, 2, LD, onDown);
 						b.edgeVal(C0, 4, LL, onLeft);                                    // basic input 4 = left, 6 = right
@@ -1229,14 +1229,14 @@ int main(int argc, char** argv)
 						// Z / X / Space are also letters to type on the search page: while a typing key is down (LASTK != 0) the basic confirm / cancel are ignored there
 						b.edgeVal(C0, 10, LZ, [&] { b.ifEq(LASTK, 0, onConfirm); });
 						b.edgeVal(C0, 11, LX, [&] { b.ifEq(LASTK, 0, onCancel); });
-						b.ifEq(C4, KEY_INS, [&] { b.ifEq(LI, 0, [&] { b.set(LI, 1); close(); }); }, [&] { b.set(LI, 0); }, true);
+						b.ifEq(C4, KEY_OPEN, [&] { b.ifEq(LI, 0, [&] { b.set(LI, 1); close(); }); }, [&] { b.set(LI, 0); }, true);
 						// controller: L3 + R3 again closes the menu
 						b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3});
 						b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); close(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
 					};
 					auto closing = [&]
 					{
-						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL}); b.cmd(CT::InputKey, {C1, 4352, KEY_INS}); b.cmd(CT::InputKey, {C2, 4608, PAD_L3});
+						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL}); b.cmd(CT::InputKey, {C1, 4352, KEY_OPEN}); b.cmd(CT::InputKey, {C2, 4608, PAD_L3});
 						b.ifEq(C0, 0, [&] { b.ifEq(C1, 0, [&] { b.ifEq(C2, 0, finalize); }); });
 					};
 					b.ifEq(CL, 0, active, closing, true);
