@@ -115,6 +115,36 @@ int main(int argc, char** argv)
 			for (auto& e : m.m_events) std::cout << "  ev " << e.m_id << " at (" << e.m_x << "," << e.m_y << ")" << std::endl;
 			return 0;
 		}
+		if (mode == "map-dump" && argc >= 3)   // every event of a map: position, pages (graphic, condition bytes, commands)
+		{
+			std::filesystem::path mp = argv[2];
+			size_t maxCmds = argc >= 4 ? (size_t)std::stoul(argv[3]) : 40;
+			Map m{mp, false};
+			std::cout << "size " << m.m_width << "x" << m.m_height << " events " << m.m_events.size() << std::endl;
+			for (auto& e : m.m_events)
+			{
+				std::cout << "EV " << e.m_id << " '" << ToUTF8(e.m_name) << "' at (" << e.m_x << "," << e.m_y << ") pages " << e.m_pages.size() << std::endl;
+				int pi = 0;
+				for (auto& pg : e.m_pages)
+				{
+					std::cout << "  page " << pi++ << " gfx='" << ToUTF8(pg.m_graphicName) << "' flags=" << (int)pg.m_flags << " cond=" << hex(pg.m_conditions) << " cmds=" << pg.m_commands.size() << std::endl;
+					std::cout << "    unk1=" << pg.m_unknown1 << " features=" << pg.m_features << " routeFlags=" << (int)pg.m_routeFlags << " move=" << hex(pg.m_movement) << " coll=" << (int)pg.m_collisionWidth << "x" << (int)pg.m_collisionHeight << " route:";
+					for (auto& rc : pg.m_route) { std::cout << " " << (int)rc.m_id << "("; for (auto a : rc.m_args) std::cout << (int32_t)a << ","; std::cout << ")"; }
+					std::cout << std::endl;
+					size_t k = 0;
+					for (auto& c : pg.m_commands)
+					{
+						if (k++ >= maxCmds) { std::cout << "    ..." << std::endl; break; }
+						std::cout << "    " << (int)c->m_indent << " code=" << (int)c->m_cid << " args=[";
+						for (auto a : c->m_args) std::cout << (int32_t)a << ",";
+						std::cout << "]";
+						for (auto& s : c->m_stringArgs) if (!s.empty()) std::cout << " '" << ToUTF8(s.substr(0, 40)) << "'";
+						std::cout << std::endl;
+					}
+				}
+			}
+			return 0;
+		}
 		if (mode == "show-event" && argc >= 4)
 		{
 			std::filesystem::path cep = argv[2]; ::CommonEvents ce{cep};
@@ -319,6 +349,12 @@ int main(int argc, char** argv)
 				const int SEARCH_PG = cur;                                            // live search page (type to filter)
 				const int PARTY_PG = cur + 1;                                         // "Party, items & shop" hub
 				const int LOVE_PG = cur + 2;                                          // love-level page
+				const int MOOD_PG = cur + 3;                                          // heroine mood page
+				const int DUNGEON_PG = cur + 4;                                       // dungeon cheats (the only page set offered inside a dungeon)
+				// --- dungeon state the game uses (see docs/dungeon-system.md)
+				const uint32_t DM = 2100047;                                          // menu opened by the dungeon opener (allocated, unreferenced by the game)
+				const uint32_t IN_DUNGEON = 2200017, ATTACK = 2100000, DUNGEON_ID = 2200001, LIGHT = 2100031, RABBIT_METAL = 2100032, RABBIT_TREASURE = 2100033;
+				const uint32_t TM = 2100013, MI = 2100014;                            // mood editor: target value (0-100) and "initialised" flag (both allocated, unreferenced by the game)
 				// --- live equipment search variables (all allocated in SysDatabase and unreferenced by the game; see tools/find_free_strings.py for the strings)
 				const uint32_t TC[8] = {2000007, 2000016, 2000019, 2000025, 2000026, 2000049, 2000080, 2000081};   // typed characters (key codes), up to 8
 				const uint32_t TN = 2000082;                                          // number of typed characters
@@ -468,10 +504,47 @@ int main(int argc, char** argv)
 					ev.m_name = L"FM2 menu open";
 					ev.m_commands.clear();
 					EB b(ev.m_commands);
-					auto openMenu = [&] { b.set(WD, 1); b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, 0); b.set(S, 0); b.set(V9, 0); b.cmd(CT::BanInput, {banMask}); };
+					auto openMenu = [&] { b.set(WD, 1); b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, 0); b.set(S, 0); b.set(DM, 0); b.set(V9, 0); b.cmd(CT::BanInput, {banMask}); };
 					b.edge(C0, KEY_INS, LI, openMenu);                                  // keyboard: Insert
 					b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3}); // controller: hold L3 + R3 (stick clicks)
 					b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openMenu(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
+				}
+				// --- Event D (slot 938): the DUNGEON opener. A map dungeon sets V9 (movement) to 0, so the field opener above never runs there. This one is parallel while the game's
+				// "in a dungeon" flag V2200017 == 1. It only acts when the menu is closed (M == 0), no battle is running (V2100000 == 0) and the field opener is not in charge (V9 == 0:
+				// the hidden dungeon's floors are walked in field mode and use the normal menu). It opens the dungeon page and marks the menu as dungeon-opened (DM = 1) so that
+				// closing it does not switch the field's movement flag back on.
+				{
+					auto& ev = ce.m_events.at(938);
+					ev.m_unknown1 = (IN_DUNGEON << 8) | 0x22; ev.m_unknown2 = src.m_unknown2; ev.m_unknown2[1] = 1;
+					ev.m_name = L"FM2 dungeon menu open";
+					ev.m_commands.clear();
+					EB b(ev.m_commands);
+					auto openDungeon = [&] { b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, (uint32_t)DUNGEON_PG); b.set(S, 0); b.set(DM, 1); b.cmd(CT::BanInput, {banMask}); };
+					b.ifEq(M, 0, [&]
+					{
+						b.ifEq(V9, 0, [&]
+						{
+							b.ifEq(ATTACK, 0, [&]
+							{
+								b.edge(C0, KEY_INS, LI, openDungeon);
+								b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3});
+								b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openDungeon(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
+							});
+						});
+					});
+				}
+				// --- The dungeon loop (event 113, "ダンジョンシステム") reads the keyboard / pad with InputKey every step and BanInput does not stop that, so the hero would keep walking
+				// under the open menu. A pause guard is inserted in front of its step-input read:  label; if M == 1 { wait 1 frame; jump to the label }.
+				{
+					auto& c113 = ce.m_events.at(113).m_commands;
+					int at = -1, found = 0;
+					for (size_t i = 0; i < c113.size(); i++)
+						if (c113[i]->m_cid == CT::InputKey && c113[i]->m_args.size() >= 2 && c113[i]->m_args[0] == 1600034 && c113[i]->m_args[1] == 241) { at = (int)i; found++; }
+					if (found != 1) throw std::runtime_error("dungeon loop input read not found exactly once (event 113 changed?)");
+					FM2::Cmds tv; EB b(tv); b.ind = c113[at]->m_indent;
+					b.out.push_back(std::make_shared<Command::Command>(CT::SetLabel, uInts{}, tStrings{L"fm2pause"}, b.ind));
+					b.ifEq(M, 1, [&] { b.cmd(CT::Wait, {1}); b.out.push_back(std::make_shared<Command::Command>(CT::JumpLabel, uInts{}, tStrings{L"fm2pause"}, b.ind)); });
+					c113.insert(c113.begin() + at, tv.begin(), tv.end());
 				}
 				// --- Event F (slot 6): time freeze. Parallel while FZ == 1 (any game state): pins the clock slot and move counter.
 				{
@@ -859,6 +932,7 @@ int main(int argc, char** argv)
 					pages.push_back({L"PARTY, ITEMS & SHOP", {
 						{L"Give equipment  >", goTo(EQHUB, 0)},
 						{L"Love level  >", goTo(LOVE_PG, 0)},
+						{L"Heroine mood  >", [&] { b.set(PG, (uint32_t)MOOD_PG); b.set(S, 0); b.ifEq(MI, 0, [&] { b.set(TM, 100); b.set(MI, 1); }); }},   // first visit: start the target at the maximum
 						// runtime table 5 "party member skills learned / power": one field "learned?" per entry, 80 entries
 						{L"Learn all skills", [&] { for (uint32_t i = 0; i < 80; i++) b.dbWrite(5, i, 0, 1); }},
 						// runtime table 6 "Sebas shop owned count": fields owned? / purchasable? / show description?; field 1 = purchasable for every named perk
@@ -878,6 +952,35 @@ int main(int argc, char** argv)
 						pg.rows.push_back({L"<  Back", goPartyRow(1)});
 						parentOf[LOVE_PG] = {PARTY_PG, 1};
 						pages.push_back(pg);
+						// 7) Heroine mood (MOOD_PG): table 9 field 11 "ご機嫌ゲージ" (mood gauge, 0..100; the game's HUD shows levels at 20 / 40 / 70 / 99 and clamps additions at 100).
+						Pg mp; mp.title = L"HEROINE MOOD";
+						mp.rows.push_back({L"Target mood: \\v1[13]    (Left / Right: 10 steps, 0 to 100)", [] {}});
+						for (auto& h : heroines)
+							mp.rows.push_back({std::wstring(h.name) + L"   ->  target mood", [&, item = h.item] { b.dbWrite(9, item, 11, TM); }});
+						mp.rows.push_back({L"All of the above  ->  target mood", [&] { for (auto& h : heroines) b.dbWrite(9, h.item, 11, TM); }});
+						mp.rows.push_back({L"<  Back", goPartyRow(2)});
+						parentOf[MOOD_PG] = {PARTY_PG, 2};
+						pages.push_back(mp);
+					}
+					// 8) Dungeon cheats (DUNGEON_PG): the only page offered by the dungeon opener (event 938). See docs/dungeon-system.md for the data behind each row.
+					{
+						// goals: UDB 14 "★ダンジョン設定" fields 22 / 23 / 24 (kills / exploration points / special kills) of the current dungeon (V2200001) -> CDB 0 live counters fields 20 / 21 / 22
+						auto completeGoals = [&]
+						{
+							b.dbReadUdbItemVar(14, DUNGEON_ID, 22, C3); b.dbWrite(0, 0, 20, C3);
+							b.dbReadUdbItemVar(14, DUNGEON_ID, 23, C3); b.dbWrite(0, 0, 21, C3);
+							b.dbReadUdbItemVar(14, DUNGEON_ID, 24, C3); b.dbWrite(0, 0, 22, C3);
+						};
+						Pg dp; dp.title = L"DUNGEON CHEATS";
+						dp.rows.push_back({L"Refill HP and SP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});   // CDB 3 item 0 = whole party HP (0 = now, 1 = max); CDB 0 = action gauge (SP)
+						dp.rows.push_back({L"Hustle gauge to max (30)", [&] { b.dbWrite(3, 0, 20, 30); }});                                                       // CDB 3 item 0 field 20, drawn "N/30" by event 114
+						dp.rows.push_back({L"Light level to max", [&] { b.set(LIGHT, 5); }});                                                                       // V2100031, the game's own cap is 5
+						dp.rows.push_back({L"Complete all goals (kills, points, special)", completeGoals});
+						dp.rows.push_back({L"Next fight: metal rabbit", [&] { b.set(RABBIT_METAL, 5); }});                                                         // event 5: chance = random(0..V2100032) - 5 <= 1 when V2100032 <= 100
+						dp.rows.push_back({L"Next fight: treasure rabbit", [&] { b.set(RABBIT_TREASURE, 5); }});
+						dp.rows.push_back({L"Close menu", close, true});
+						pages.push_back(dp);
+						if ((int)pages.size() - 1 != DUNGEON_PG) throw std::runtime_error("dungeon page index mismatch");
 					}
 
 					auto draw = [&]
@@ -925,6 +1028,8 @@ int main(int argc, char** argv)
 						else if (has(L"casino coins")) m += L"   (now \\v[47])";
 						else if (has(L"meal tickets")) m += L"   (now \\v[45])";
 						else if (has(L"lottery tickets")) m += L"   (now \\v3[12])";
+						else if (has(L"target mood")) m += L"   (mood set to \\v1[13])";
+						else if (has(L"target level")) m += L"   (love level set to \\v1[5])";
 						return m;
 					};
 
@@ -990,6 +1095,7 @@ int main(int argc, char** argv)
 						b.ifEq(C1, (uint32_t)SEARCH_PG, [&] { searchPage(false); });
 						b.ifEq(C1, (uint32_t)CUSTOM_PG, [&] { b.ifEq(C2, 0, [&] { b.sub(CA, STEP); }); });
 						b.ifEq(C1, (uint32_t)LOVE_PG, [&] { b.ifEq(C2, 0, [&] { b.ifEq(TL, 0, [] {}, [&] { b.sub(TL, 1); }, true); }); });   // love target level 0..10
+						b.ifEq(C1, (uint32_t)MOOD_PG, [&] { b.ifEq(C2, 0, [&] { b.sub(TM, 10); b.ifBelowZero(TM, [&] { b.set(TM, 0); }); }); });   // mood target 0..100 in steps of 10
 					};
 					auto onRight = [&]
 					{
@@ -1000,6 +1106,7 @@ int main(int argc, char** argv)
 						b.ifEq(C1, (uint32_t)SEARCH_PG, [&] { searchPage(true); });
 						b.ifEq(C1, (uint32_t)CUSTOM_PG, [&] { b.ifEq(C2, 0, [&] { b.add(CA, STEP); }); });
 						b.ifEq(C1, (uint32_t)LOVE_PG, [&] { b.ifEq(C2, 0, [&] { b.add(TL, 1); b.ifEq(TL, 11, [&] { b.set(TL, 10); }); }); });
+						b.ifEq(C1, (uint32_t)MOOD_PG, [&] { b.ifEq(C2, 0, [&] { b.add(TM, 10); b.ifOp(TM, 100, 0, [&] { b.set(TM, 100); }); }); });   // (op 0 is a strict ">" here)
 					};
 					// cancel = "go to the parent page": the main page closes; pages listed in parentOf go to their parent (cursor on the row they were opened from);
 					// everything else goes to the main page. Dispatch on a snapshot of the page so the page change can't cascade.
@@ -1009,13 +1116,15 @@ int main(int argc, char** argv)
 						for (int p = 0; p < (int)pages.size(); p++)
 						{
 							if (p == 0) b.ifEq(C1, 0, close);
+							else if (p == DUNGEON_PG) b.ifEq(C1, (uint32_t)p, close);   // the dungeon menu has a single page: cancel closes it
 							else if (parentOf.count(p)) b.ifEq(C1, (uint32_t)p, goTo(parentOf[p].first, parentOf[p].second));
 							else b.ifEq(C1, (uint32_t)p, goMain);
 						}
 					};
 					auto finalize = [&]
 					{
-						b.set(M, 0); b.set(CL, 0); b.set(V9, 1); b.cmd(CT::BanInput, {247});
+						// V9 ("movement") is only switched back on for the FIELD menu; a menu opened by the dungeon opener (DM = 1) must leave it at 0 (the dungeon loop manages movement itself)
+						b.set(M, 0); b.set(CL, 0); b.ifEq(DM, 1, [&] { b.set(DM, 0); }, [&] { b.set(V9, 1); }, true); b.cmd(CT::BanInput, {247});
 						b.set(LI, 0); b.set(LX, 0); b.set(LZ, 0); b.set(LU, 0); b.set(LD, 0); b.set(LC, 0); b.set(LL, 0); b.set(LR, 0); b.set(HC, 0);
 						// pending warp: hand over to the auto-run warp event (slot 8), which does the Teleport
 						b.ifEq(WP, 0, [] {}, [&]

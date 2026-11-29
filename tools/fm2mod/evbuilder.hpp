@@ -33,6 +33,16 @@ struct EB
 	{
 		out.push_back(std::make_shared<C::Command>(CT::Database, uInts{type, item, field, (7u << 16) | (op << 4), value}, tStrings{L""}, ind));
 	}
+	// Read one cell into a variable. dbRead: runtime table (CDB), constant type/item/field. dbReadUdbItemVar: user database (UDB), item taken from a variable.
+	// packed = (unk << 16) | ((kind | op << 4) << 8): unk bits 1/2/4 = type/item/field are constants, kind 0 CDB / 2 UDB, op 1 = read.
+	void dbRead(uint32_t type, uint32_t item, uint32_t field, uint32_t destVar)
+	{
+		out.push_back(std::make_shared<C::Command>(CT::Database, uInts{type, item, field, (7u << 16) | 0x1000u, destVar}, tStrings{L""}, ind));
+	}
+	void dbReadUdbItemVar(uint32_t type, uint32_t itemVar, uint32_t field, uint32_t destVar)
+	{
+		out.push_back(std::make_shared<C::Command>(CT::Database, uInts{type, itemVar, field, (5u << 16) | 0x1200u, destVar}, tStrings{L""}, ind));
+	}
 	// --- string commands (SetString = code 122, StringCondition = code 112); layouts copied from the game's own commands:
 	//  SetString [var, (operation << 8) | contentType, srcVar-or-0] + literal string for literal content (contentType 0), none for string-variable content (1).
 	//  operations: 0 '=', 1 '+=', 8 remove all occurrences of the content from the variable.

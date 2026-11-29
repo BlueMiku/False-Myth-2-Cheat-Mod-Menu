@@ -27,11 +27,12 @@ What it changes in the game folder
   - Data\BasicData, Data\MapData and Data\SystemFile (modded loose folders) are added.
   Nothing else is touched.
 
-Using the cheat menu (on the field, not in battle or dungeons yet)
+Using the cheat menu (on the field; inside a dungeon it shows the dungeon cheats instead; not in battle yet)
   Open / close:  Insert (keyboard)   or   hold L3 + R3 (controller)
   Up/Down = select, Left/Right = change page or amount (hold to repeat), Z / Enter / pad A = use, X / Esc / pad B = back
   Pages: Currency & items, Time, Unlocks (incl. album scenes), Floor-skip flags, Map zoom, Move speed, Warp to map,
   Party / items / shop (give equipment with live search, love level, skills, shop perks).
+  Dungeon page: refill HP/SP, hustle gauge, light, complete goals, force rabbits.
   Menu entries marked (untested) could not be checked yet because the related game area is not unlocked.
 
 Command line (optional)
