@@ -351,6 +351,7 @@ int main(int argc, char** argv)
 				const int LOVE_PG = cur + 2;                                          // love-level page
 				const int MOOD_PG = cur + 3;                                          // heroine mood page
 				const int DUNGEON_PG = cur + 4;                                       // dungeon cheats (the only page set offered inside a dungeon)
+				const int BATTLE_PG = cur + 5;                                        // battle cheats (the only page offered during the player's turn in a battle)
 				// --- dungeon state the game uses (see docs/dungeon-system.md)
 				const uint32_t DM = 2100047;                                          // menu opened by the dungeon opener (allocated, unreferenced by the game)
 				const uint32_t IN_DUNGEON = 2200017, ATTACK = 2100000, DUNGEON_ID = 2200001, LIGHT = 2100031, RABBIT_METAL = 2100032, RABBIT_TREASURE = 2100033;
@@ -545,6 +546,40 @@ int main(int argc, char** argv)
 					b.out.push_back(std::make_shared<Command::Command>(CT::SetLabel, uInts{}, tStrings{L"fm2pause"}, b.ind));
 					b.ifEq(M, 1, [&] { b.cmd(CT::Wait, {1}); b.out.push_back(std::make_shared<Command::Command>(CT::JumpLabel, uInts{}, tStrings{L"fm2pause"}, b.ind)); });
 					c113.insert(c113.begin() + at, tv.begin(), tv.end());
+				}
+				// --- Event B (slot 933): the BATTLE opener. The game drives a battle with V2100000 as a state machine: 3 = the player's command phase (event 16 auto-runs), 1 = your actions play
+				// (event 43 parallel), 2 = the enemy turn (event 44 parallel). This opener is parallel while V2100000 == 3, i.e. only while you are choosing commands.
+				{
+					auto& ev = ce.m_events.at(933);
+					ev.m_unknown1 = (ATTACK << 8) | 0x22; ev.m_unknown2 = src.m_unknown2; ev.m_unknown2[1] = 3;
+					ev.m_name = L"FM2 battle menu open";
+					ev.m_commands.clear();
+					EB b(ev.m_commands);
+					auto openBattle = [&] { b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 0); b.set(DM, 1); b.cmd(CT::BanInput, {banMask}); };
+					b.ifEq(M, 0, [&]
+					{
+						b.edge(C0, KEY_INS, LI, openBattle);
+						b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3});
+						b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openBattle(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
+					});
+				}
+				// --- The battle menu loop (event 16) reads input with InputKey in several loops (main selection, magic selection, ...) and BanInput does not stop that. A pause guard goes in front of
+				// every one of them:  label fm2bpN; if M == 1 { wait 1; jump fm2bpN }.
+				{
+					auto& c16 = ce.m_events.at(16).m_commands;
+					std::vector<int> keys;
+					for (size_t i = 0; i < c16.size(); i++) if (c16[i]->m_cid == CT::InputKey) keys.push_back((int)i);
+					if (keys.size() < 3 || keys.size() > 8) throw std::runtime_error("battle menu (event 16) input reads changed: found " + std::to_string(keys.size()));
+					int n = (int)keys.size();
+					for (int k = n - 1; k >= 0; k--)   // highest first so the lower indices stay valid
+					{
+						const int at = keys[k];
+						const std::wstring lab = L"fm2bp" + std::to_wstring(k);
+						FM2::Cmds tv; EB b(tv); b.ind = c16[at]->m_indent;
+						b.out.push_back(std::make_shared<Command::Command>(CT::SetLabel, uInts{}, tStrings{lab}, b.ind));
+						b.ifEq(M, 1, [&] { b.cmd(CT::Wait, {1}); b.out.push_back(std::make_shared<Command::Command>(CT::JumpLabel, uInts{}, tStrings{lab}, b.ind)); });
+						c16.insert(c16.begin() + at, tv.begin(), tv.end());
+					}
 				}
 				// --- Event F (slot 6): time freeze. Parallel while FZ == 1 (any game state): pins the clock slot and move counter.
 				{
@@ -982,6 +1017,20 @@ int main(int argc, char** argv)
 						pages.push_back(dp);
 						if ((int)pages.size() - 1 != DUNGEON_PG) throw std::runtime_error("dungeon page index mismatch");
 					}
+					// 9) Battle cheats (BATTLE_PG): offered by the battle opener (event 933) during the player's command phase. Data: CDB 3 item 0 = the party (HP 0 / max 1, morale 12 / max 13),
+					// CDB 0 = SP gauge, CDB 4 item 0 = the enemy in play (HP 0, break gauge 11), V2200079 / 80 = anger skill and counter, CDB 1 = the enemy card hand (item 4 live slots, item 3 cancelled).
+					{
+						Pg bp; bp.title = L"BATTLE CHEATS";
+						bp.rows.push_back({L"Refill HP and SP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});
+						bp.rows.push_back({L"Max morale (full magic multiplier)", [&] { b.dbRead(3, 0, 13, C3); b.dbWrite(3, 0, 12, C3); }});
+						bp.rows.push_back({L"Enemy HP to 1 (the next hit kills it)", [&] { b.dbWrite(4, 0, 0, 1); }});
+						bp.rows.push_back({L"Break gauge to 0 (the next hit breaks it)", [&] { b.dbWrite(4, 0, 11, 0); }});
+						bp.rows.push_back({L"Cancel the enemy's anger skill", [&] { b.set(2200079, 0); b.set(2200080, 0); }});
+						bp.rows.push_back({L"Cancel all enemy cards (stun after your next move)", [&] { for (uint32_t n = 1; n <= 5; n++) { b.dbRead(1, 4, n, C3); b.dbWrite(1, 3, n, C3); } }});
+						bp.rows.push_back({L"Close menu", close, true});
+						pages.push_back(bp);
+						if ((int)pages.size() - 1 != BATTLE_PG) throw std::runtime_error("battle page index mismatch");
+					}
 
 					auto draw = [&]
 					{
@@ -1116,7 +1165,7 @@ int main(int argc, char** argv)
 						for (int p = 0; p < (int)pages.size(); p++)
 						{
 							if (p == 0) b.ifEq(C1, 0, close);
-							else if (p == DUNGEON_PG) b.ifEq(C1, (uint32_t)p, close);   // the dungeon menu has a single page: cancel closes it
+							else if (p == DUNGEON_PG || p == BATTLE_PG) b.ifEq(C1, (uint32_t)p, close);   // the dungeon menu has a single page: cancel closes it
 							else if (parentOf.count(p)) b.ifEq(C1, (uint32_t)p, goTo(parentOf[p].first, parentOf[p].second));
 							else b.ifEq(C1, (uint32_t)p, goMain);
 						}

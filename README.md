@@ -18,6 +18,7 @@ Press **Insert** (keyboard) or hold **L3 + R3** (controller) on the field and a 
 | **Move speed** | Walking speed 2 to 8 |
 | **Warp to map** | 41 destinations with proper arrival points; Left/Right flips pages |
 | **Dungeon menu** | Inside a dungeon the menu swaps to dungeon cheats: refill HP and SP, max the hustle gauge and light, complete the goals, force the metal / treasure rabbit |
+| **Battle menu** | During your command phase in a battle the menu swaps to battle cheats: refill HP and SP, max morale, enemy HP to 1, break gauge to 0, cancel the anger skill, cancel all enemy cards (new, untested) |
 | **Party, items & shop** | Give any of 188 pieces of equipment (browse everything, filter by type, find by first letter, or **live search by typing**), set the love level and the mood of each heroine, learn all skills, make every shop perk purchasable |
 
 
@@ -75,7 +76,7 @@ docs/                 findings: variable map, time system, cheat menu design and
 
 ## Status and limitations
 
-- The full menu works on the field; inside a map dungeon the menu is swapped for a small dungeon menu (new). Battles don't open the menu yet.
+- The full menu works on the field; inside a map dungeon the menu is swapped for a small dungeon menu (new). During your turn in a battle it shows a small battle menu (new).
 - Built for game version 1.21.
 
 Work in progress: unlocking allies and the encyclopedias, a dungeon and battle menu, and a save editor.
