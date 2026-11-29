@@ -601,7 +601,7 @@ int main(int argc, char** argv)
 					cc.insert(cc.begin() + at + 1, tv.begin(), tv.end());
 				}
 				// --- Treasure chest cheats, patched into the victory events 4 and 569 (see docs/battle-system.md): (1) before CALL 117 (draws the overkill number) `if CHF != 0 { V2200072 = 999 }`, so the
-				// chest roll (V2200072 > random 1..100) always succeeds and the screen shows 999 %; (2) Best chest rarity (CHR): chest type 3 above difficulty 3, plus the best rarity the difficulty's rank range contains (event 4: c70, event 569: the c62-c64 reject thresholds).
+				// chest roll (V2200072 > random 1..100) always succeeds and the screen shows 999 %; (2) Best chest rarity (CHR): the top chest look, plus the best rarity the difficulty's rank range contains (event 4: c70, event 569: the c62-c64 reject thresholds).
 				for (int evId : {4, 569})
 				{
 					auto& cc = ce.m_events.at(evId).m_commands;
@@ -625,7 +625,9 @@ int main(int argc, char** argv)
 					if (ev4 && i649 < 0) throw std::runtime_error("victory event 4: 'if c50 == 3' anchor not found");
 					auto best = [&](EB& b) {
 						b.ifEq(CHR, 0, [] {}, [&] {
-							b.ifOp(1600051, 3, 0, [&] { b.set(1600050, 3); });
+							// chest look (picture type): always the top one; in event 4 the special fixed-drop enemies (c75 = 1) keep the game's difficulty cap, because type 3 + c75 selects rank 5-7 items
+							if (ev4) b.ifEq(1600075, 0, [&] { b.set(1600050, 3); }, [&] { b.ifOp(1600051, 3, 0, [&] { b.set(1600050, 3); }); }, true);
+							else b.set(1600050, 3);
 							if (ev4) { b.ifOp(1600051, 1, 0, [&] { b.set(1600070, 2); }); b.ifOp(1600051, 3, 0, [&] { b.set(1600070, 3); }); b.ifOp(1600051, 5, 0, [&] { b.set(1600070, 4); }); }
 							else {
 								b.set(1600062, 0); b.set(1600063, 0); b.set(1600064, 0);

@@ -181,3 +181,7 @@ Two battle-page toggles (the row text shows ON / OFF): **Guaranteed treasure che
 
 Cause: the first version forced the rarity roll (`c62 = 1000`). Event 4 picks its item pool by EXACT rarity (`IF c70 == rarity`, condition op 2 is "="), and the rank range of each difficulty only contains some rarities (rank 1: r1; 2: r1-2; 3: r1-2; 4: r1-3; 5: r1, r3; 6: r2-3; 7: r4). Rarity 3/4 at difficulty 2-3 gave an EMPTY pool (c53 = -1, c65 = -1, read of row -1). Event 569 (reject-and-retry design) would have looped forever.
 Fix: the toggle now picks the best rarity the difficulty can contain: difficulty 2-3 -> 2, 4-5 -> 3, 6+ -> 4 (difficulty 1 untouched). Event 4: `c70` is set right before the `c50 == 3` block; event 569: thresholds c62/c63/c64 are set so only that rarity is accepted. Chest type 3 is forced only above difficulty 3 (the game caps it at 2 below that).
+
+## Round 19c - "Best chest rarity" now also shows the top chest sprite
+
+The chest picture is chosen by c50 (1 wooden, 2, 3 best), which the game caps at 2 below difficulty 4 (and fixed-drop enemies with c75 = 1 keep that cap, because type 3 + c75 selects rank 5-7 items). The toggle now forces c50 = 3 at every difficulty (c50 is only used for graphics after the patch point).
