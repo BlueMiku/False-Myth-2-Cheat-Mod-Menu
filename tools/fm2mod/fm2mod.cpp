@@ -1034,7 +1034,8 @@ int main(int argc, char** argv)
 					// CDB 0 = SP gauge, CDB 4 item 0 = the enemy in play (HP 0, break gauge 11), V2200079 / 80 = anger skill and counter, CDB 1 = the enemy card hand (item 4 live slots, item 3 cancelled).
 					{
 						Pg bp; bp.title = L"BATTLE CHEATS";
-						bp.rows.push_back({L"Refill HP and SP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});
+						bp.rows.push_back({L"Refill HP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); }});
+						bp.rows.push_back({L"Refill SP", [&] { b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});
 						bp.rows.push_back({L"Max morale (full magic multiplier)", [&] { b.dbRead(3, 0, 13, C3); b.dbWrite(3, 0, 12, C3); }});
 						// casting gauge (bottom right %): event 73 shows morale * 100 / max morale, capped at 150 %; max morale can be 0 outside a chant, so it is given a value first
 						bp.rows.push_back({L"Casting gauge to max (150%)", [&] { b.dbRead(3, 0, 13, C3); b.ifOp(C3, 0, 3, [&] { b.set(C3, 100); b.dbWrite(3, 0, 13, C3); }); b.mul(C3, 3); b.cmd(CT::SetVariable, {C3, 2, 0, 0x400}); b.dbWrite(3, 0, 12, C3); b.set(C3, 150); b.dbWrite(3, 0, 16, C3); }});
