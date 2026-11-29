@@ -578,14 +578,26 @@ int main(int argc, char** argv)
 					b.ifEq(M, 1, [&] { b.cmd(CT::BreakEvent); });
 					cc.insert(cc.begin(), tv.begin(), tv.end());
 				}
-				// --- Event 196 ("戦闘金リネル習得") pays the Linel (c0) and AP (c1) of every won battle (called by the victory events 4 and 569 as CALL 196(2, linel, ap)). The multipliers are applied to its two
-				// arguments before anything is added or shown: `if APM != 0 { c1 *= APM; c1 /= 2 }`, `if LNM != 0 { c0 *= LNM; c0 /= 2 }` (the variables count half steps: 2 = x1, 3 = x1.5 ... 10 = x5; 0 = never set = normal).
+				// --- Event 196 ("戦闘金リネル習得") pays the Linel (c0) of every won battle (called by the victory events 4 and 569 as CALL 196(2, linel, ap)) and draws the Linel gems from c0's digits, so the
+				// Linel multiplier goes at its start: `if LNM != 0 { c0 *= LNM; c0 /= 2 }` (the variables count half steps: 2 = x1, 3 = x1.5 ... 10 = x5; 0 = never set = normal).
 				{
 					auto& cc = ce.m_events.at(196).m_commands;
 					FM2::Cmds tv; EB b(tv);
-					b.ifEq(APM, 0, [] {}, [&] { b.mul(C1, APM); b.cmd(CT::SetVariable, {C1, 2, 0, 0x400}); }, true);
 					b.ifEq(LNM, 0, [] {}, [&] { b.mul(C0, LNM); b.cmd(CT::SetVariable, {C0, 2, 0, 0x400}); }, true);
 					cc.insert(cc.begin(), tv.begin(), tv.end());
+				}
+				// --- The AP multiplier goes into the victory events 4 and 569 right after the bonus is added (`c12 += c16`) and BEFORE they draw the "AP Gain" number (a text picture showing \cself[12]) and
+				// call 196 with c12, so the results screen shows the multiplied AP: `if APM != 0 { c12 *= APM; c12 /= 2 }`.
+				for (int evId : {4, 569})
+				{
+					auto& cc = ce.m_events.at(evId).m_commands;
+					int at = -1, n = 0;
+					for (size_t i = 0; i < cc.size(); i++)
+						if (cc[i]->m_cid == CT::SetVariable && cc[i]->m_args.size() >= 4 && cc[i]->m_args[0] == 1600012 && cc[i]->m_args[1] == 1600016 && cc[i]->m_args[3] == 0x100) { at = (int)i; n++; }
+					if (n != 1) throw std::runtime_error("victory event " + std::to_string(evId) + ": expected one 'c12 += c16', found " + std::to_string(n));
+					FM2::Cmds tv; EB b(tv); b.ind = cc[at]->m_indent;
+					b.ifEq(APM, 0, [] {}, [&] { b.mul(1600012, APM); b.cmd(CT::SetVariable, {1600012, 2, 0, 0x400}); }, true);
+					cc.insert(cc.begin() + at + 1, tv.begin(), tv.end());
 				}
 				// --- The battle menu loop (event 16) reads input with InputKey in several loops (main selection, magic selection, ...) and BanInput does not stop that. A pause guard goes in front of
 				// every one of them:  label fm2bpN; if M == 1 { wait 1; jump fm2bpN }.

@@ -30,7 +30,7 @@ print("common events: stock %d, patched %d" % (len(es), len(ef)))
 
 # 1. events the mod patches or calls
 used = {119: "zoom", 120: "walking (speed patch)", 122: "movement", 123: "periodic check", 124: "arrival routine", 197: "equipment pickup",
-        529: "menu key", 530: "menu expand", 556: "world-map warp template", 566: "load processing", 582: "HUD", 584: "HUD clock", 500: "slot", 934: "slot"}
+        4: "battle victory (AP patch)", 569: "battle victory 2 (AP patch)", 196: "reward payout (Linel patch)", 529: "menu key", 530: "menu expand", 556: "world-map warp template", 566: "load processing", 582: "HUD", 584: "HUD clock", 500: "slot", 934: "slot"}
 print("\n[1] events the mod calls/patches: identical in both?")
 for i, why in sorted(used.items()):
     if i in es and i in ef:
