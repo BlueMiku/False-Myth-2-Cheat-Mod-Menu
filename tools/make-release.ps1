@@ -9,8 +9,10 @@ $dist = "$fm\dist"; $rel = "$dist\FM2-Cheat-Mod-Patcher"
 $names = 'BasicData', 'MapData', 'SystemFile'
 $ce = "$fm\mod\Data\BasicData\CommonEvent.dat"
 foreach ($f in "$fm\tools\fm2mod\fm2mod.exe", "$fm\tools\UberWolf\UberWolfCli.exe", "$fm\work\wolftl-src\bin\WolfTL.exe", $ce) { if (-not (Test-Path $f)) { throw "missing $f" } }
-if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
-New-Item -ItemType Directory -Path "$rel\tools", "$rel\licenses" | Out-Null
+# clear the old build; the release folder itself can be locked when a shell sits in it (the installer is often run from there), so only its contents are removed
+if (Test-Path $dist) { Get-ChildItem $dist -Force | Where-Object { $_.FullName -ne $rel } | Remove-Item -Recurse -Force }
+if (Test-Path $rel) { Get-ChildItem $rel -Force | Remove-Item -Recurse -Force }
+New-Item -ItemType Directory -Force -Path "$rel\tools", "$rel\licenses" | Out-Null
 Copy-Item "$fm\tools\fm2mod\fm2mod.exe" "$rel\tools\"
 Copy-Item "$fm\tools\UberWolf\UberWolfCli.exe" "$rel\tools\"
 Copy-Item "$fm\work\wolftl-src\bin\WolfTL.exe" "$rel\tools\"
