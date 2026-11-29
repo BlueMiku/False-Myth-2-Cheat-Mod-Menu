@@ -359,6 +359,7 @@ int main(int argc, char** argv)
 				const uint32_t DM = 2100047;                                          // menu opened by the dungeon opener (allocated, unreferenced by the game)
 				const uint32_t IN_DUNGEON = 2200017, ATTACK = 2100000, DUNGEON_ID = 2200001, LIGHT = 2100031, RABBIT_METAL = 2100032, RABBIT_TREASURE = 2100033;
 				const uint32_t APM = 2100039, LNM = 2100042;                          // battle reward multipliers (AP, Linel) in units of 0.5: 2 = x1 (normal) ... 10 = x5, 0 = never set; allocated, unreferenced by the game
+				const uint32_t CHF = 2100049, CHR = 2400015;                          // chest cheats (toggles): guaranteed treasure chest, best chest rarity (allocated, unreferenced by the game)
 				const uint32_t TM = 2100013, MI = 2100014;                            // mood editor: target value (0-100) and "initialised" flag (both allocated, unreferenced by the game)
 				// --- live equipment search variables (all allocated in SysDatabase and unreferenced by the game; see tools/find_free_strings.py for the strings)
 				const uint32_t TC[8] = {2000007, 2000016, 2000019, 2000025, 2000026, 2000049, 2000080, 2000081};   // typed characters (key codes), up to 8
@@ -598,6 +599,26 @@ int main(int argc, char** argv)
 					FM2::Cmds tv; EB b(tv); b.ind = cc[at]->m_indent;
 					b.ifEq(APM, 0, [] {}, [&] { b.mul(1600012, APM); b.cmd(CT::SetVariable, {1600012, 2, 0, 0x400}); }, true);
 					cc.insert(cc.begin() + at + 1, tv.begin(), tv.end());
+				}
+				// --- Treasure chest cheats, patched into the victory events 4 and 569 (see docs/battle-system.md): (1) before CALL 117 (draws the overkill number) `if CHF != 0 { V2200072 = 999 }`, so the
+				// chest roll (V2200072 > random 1..100) always succeeds and the screen shows 999 %; (2) before the chest-type thresholds `if CHR != 0 { c50 = 3 }` (the best chest type), and (3) just before
+				// the first rarity roll (`c67 = random 1..1000`; event 4 sets `c70 = 1` right before it, event 569 picks candidates by their rarity c66) `if CHR != 0 { if c51 != 1 { c62 = 1000 } }`, which makes the game's top-rarity roll always succeed (the game's own difficulty caps still apply; difficulty 1 is left alone).
+				for (int evId : {4, 569})
+				{
+					auto& cc = ce.m_events.at(evId).m_commands;
+					int i117 = -1, n117 = 0, i70 = -1, n70 = 0, i50 = -1;
+					for (size_t i = 0; i < cc.size(); i++)
+					{
+						auto& c = cc[i];
+						if (c->m_cid == CT::CommonEvent && c->m_args.size() >= 1 && c->m_args[0] == 500117) { if (i117 < 0) i117 = (int)i; n117++; }
+						if (i70 < 0 && c->m_cid == CT::SetVariable && c->m_args.size() >= 4 && c->m_args[0] == 1600067 && c->m_args[1] == 1 && c->m_args[2] == 1000 && c->m_args[3] == 24576) { i70 = (int)i; n70++; }   // the first rarity roll: c67 = random 1..1000
+						if (i50 < 0 && c->m_cid == CT::VariableCondition && c->m_args.size() >= 9 && c->m_args[0] == 3 && c->m_args[1] == 1600050) i50 = (int)i;
+					}
+					if (n117 != 1 || n70 != 1 || i50 < 0 || i50 > i70 || i117 > i50) throw std::runtime_error("victory event " + std::to_string(evId) + ": chest patch anchors not found as expected (117: " + std::to_string(n117) + ", c70=1: " + std::to_string(n70) + ")");
+					auto put = [&](int at, std::function<void(EB&)> f) { FM2::Cmds tv; EB b(tv); b.ind = cc[at]->m_indent; f(b); cc.insert(cc.begin() + at, tv.begin(), tv.end()); };
+					put(i70, [&](EB& b) { b.ifEq(CHR, 0, [] {}, [&] { b.ifEq(1600051, 1, [] {}, [&] { b.set(1600062, 1000); }, true); }, true); });
+					put(i50, [&](EB& b) { b.ifEq(CHR, 0, [] {}, [&] { b.set(1600050, 3); }, true); });
+					put(i117, [&](EB& b) { b.ifEq(CHF, 0, [] {}, [&] { b.set(2200072, 999); }, true); });
 				}
 				// --- The battle menu loop (event 16) reads input with InputKey in several loops (main selection, magic selection, ...) and BanInput does not stop that. A pause guard goes in front of
 				// every one of them:  label fm2bpN; if M == 1 { wait 1; jump fm2bpN }.
@@ -1069,6 +1090,8 @@ int main(int argc, char** argv)
 						bp.rows.push_back({L"Break gauge to 0 (the next hit breaks it)", [&] { b.dbWrite(4, 0, 11, 0); }});
 						bp.rows.push_back({L"Cancel the enemy's anger skill", [&] { b.set(2200079, 0); b.set(2200080, 0); }});
 						bp.rows.push_back({L"Cancel all enemy cards (stun after your next move)", [&] { for (uint32_t n = 1; n <= 5; n++) { b.dbRead(1, 4, n, C3); b.dbWrite(1, 3, n, C3); } }});
+						bp.rows.push_back({L"Guaranteed treasure chest", [&] { b.ifEq(CHF, 0, [&] { b.set(CHF, 1); }, [&] { b.set(CHF, 0); }, true); }});
+						bp.rows.push_back({L"Best chest rarity", [&] { b.ifEq(CHR, 0, [&] { b.set(CHR, 1); }, [&] { b.set(CHR, 0); }, true); }});
 						bp.rows.push_back({L"Reward multipliers  >", [&] { enterReward(); b.set(PG, (uint32_t)REWARD_PG); b.set(S, 0); }});
 						bp.rows.push_back({L"Close menu", close, true});
 						pages.push_back(bp);
@@ -1077,7 +1100,7 @@ int main(int argc, char** argv)
 						Pg rp; rp.title = L"REWARD MULTIPLIERS (battle wins)";
 						rp.rows.push_back({L"AP gain", [] {}, true});
 						rp.rows.push_back({L"Linel gain", [] {}, true});
-						rp.rows.push_back({L"<  Back", [&] { b.ifEq(DM, 2, [&] { b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 8); }, [&] { b.set(PG, 0); b.set(S, PS); }, true); }});
+						rp.rows.push_back({L"<  Back", [&] { b.ifEq(DM, 2, [&] { b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 10); }, [&] { b.set(PG, 0); b.set(S, PS); }, true); }});
 						pages.push_back(rp);
 						if ((int)pages.size() - 1 != REWARD_PG) throw std::runtime_error("reward page index mismatch");
 					}
@@ -1097,6 +1120,11 @@ int main(int argc, char** argv)
 									{
 										auto rowPic = [&](const std::wstring& t) { b.pic({32, PIC_ITEM + (uint32_t)i, 0, 1, 1, 1, 255, 100, baseY + stepY * (uint32_t)i, 85, 0}, t); };
 										rowPic(i < (int)pages[p].rows.size() ? pages[p].rows[i].text : std::wstring(L" "));
+										if ((int)p == BATTLE_PG && (i == 8 || i == 9))    // the two chest toggles show their state in the row text
+										{
+											rowPic(pages[p].rows[i].text + L":  OFF");
+											b.ifEq(i == 8 ? CHF : CHR, 1, [&] { rowPic(pages[p].rows[i].text + L":  ON"); });
+										}
 										if ((int)p == REWARD_PG && i < 2)    // multiplier rows: the value is a number of half steps, so the text is chosen per value (x1.0 ... x5.0)
 											for (uint32_t n = 2; n <= 10; n++)
 												b.ifEq(i == 0 ? APM : LNM, n, [&, n] { rowPic(std::wstring(i == 0 ? L"AP gain: x" : L"Linel gain: x") + std::to_wstring(n / 2) + (n % 2 ? L".5" : L".0") + L"    (Left / Right: steps of 0.5, x1 to x5)"); });
@@ -1125,6 +1153,7 @@ int main(int argc, char** argv)
 						if (r.nofb || t.empty() || t[0] == L'<' || t.back() == L'>' || starts(L"Next page") || starts(L"Amount:") || starts(L"Target level:")) return L"";
 						if (starts(L"Step per")) return L"Step is now \\v7[0]";
 						if (starts(L"Flip sign") || starts(L"Set amount")) return L"Amount is now \\v5[0]";
+						if (starts(L"Guaranteed treasure chest") || starts(L"Best chest rarity")) return L"";   // the row text itself shows ON / OFF
 						if (has(L"Freeze time")) return L"Time freeze is now \\v9[10]   (1 = on, 0 = off)";
 						if (starts(L"+1 slot") || starts(L"-1 slot") || has(L"(slot ")) return L"Done: " + t + L"   (time slot now \\v[22])";
 						std::wstring m = L"Done:  " + t;
@@ -1223,7 +1252,7 @@ int main(int argc, char** argv)
 						for (int p = 0; p < (int)pages.size(); p++)
 						{
 							if (p == 0) b.ifEq(C1, 0, close);
-							else if (p == REWARD_PG) b.ifEq(C1, (uint32_t)p, [&] { b.ifEq(DM, 2, [&] { b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 8); }, [&] { b.set(PG, 0); b.set(S, PS); }, true); });   // back to where it was opened (battle page or main)
+							else if (p == REWARD_PG) b.ifEq(C1, (uint32_t)p, [&] { b.ifEq(DM, 2, [&] { b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 10); }, [&] { b.set(PG, 0); b.set(S, PS); }, true); });   // back to where it was opened (battle page or main)
 							else if (p == DUNGEON_PG || p == BATTLE_PG) b.ifEq(C1, (uint32_t)p, close);   // the dungeon menu has a single page: cancel closes it
 							else if (parentOf.count(p)) b.ifEq(C1, (uint32_t)p, goTo(parentOf[p].first, parentOf[p].second));
 							else b.ifEq(C1, (uint32_t)p, goMain);
