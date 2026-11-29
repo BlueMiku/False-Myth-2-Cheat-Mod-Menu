@@ -44,11 +44,39 @@ A **turn-based** battle on a side-view field with real-time presentation. Each r
 5. Chains and duals: events 43 / 61 watch for the leader and the partner acting inside the same window (V2200041 / 42 "dual sensing", V2200044 / 45 "chain sensing", V2200043 "dual time", V2200064 chain count, V2200050 combo count). Chains and combos raise damage and feed the result bonuses.
 6. Victory (event 4 and variants) or defeat (831) ends the battle.
 
-## Damage (event 34), as far as decoded
-- `c10` is built from: the attacker's power (UDB 8 field 2 percent of the base attack, CDB3 field 4, plus equipment bonuses from CDB 16 "★装備品加算効果まとめ"), minus the enemy defense (UDB 12 field 2, hidden-dungeon multiplier), then multiplied by modifiers: **combo count** (c42 steps 100 → 102 → 104 → 106 → 108 % by combo size), **Rinnel circle** (CDB3 item 0 field 17), chant / magic boost (150 / 200 / 300 %), **break state** (x1.5 while the enemy's break gauge is broken, V2200057), **overkill** (V2200059), assassination (V2200066), "super tough" enemies (V2200002: 1 = damage cut to 1, 2 = damage 0).
-- The result is clamped: **at least 1 and at most 9999 per hit**; then `CDB4 item 0 field 0 -= damage`, floored at 0 (event 34 around index 386-390 of its dump). HP numbers are drawn by event 55.
-- **Break (impact) gauge:** each skill's impact (UDB 8 field 6 / 9) times the enemy's impact rate (UDB 12 field 15) is subtracted from CDB4 item 0 field 11; at 0 the enemy is broken (V2200074 "R break success") for a turn and takes more damage; UDB 12 field 16 is the break tolerance and field 17 "super tough" ignores it.
-- **Anger gauge:** enemies with UDB 11 field 33 gain anger each turn (UDB 12 fields 13 / 14); when it fills, an anger skill from UDB 51 is active for a number of turns (V2200079, V2200080, V2200081).
+## Damage formulas (event 34, read with indentation)
+**Character table CDB 9 "PTキャラステ"** (items 1-6 = Rouge, Romario, Sylphina, Lillie, Memel, Nagi ...): field 0 HP, **1 attack**, **2 defense**, 3 impact rate, 4 resistance, 5 initial chant power, **6 critical rate**, 7 initial marking rate, 8 natural recovery, 9 SP recovery, 10 level, 11 mood gauge, 12 love level, 13 love exp, 16 can be taken out, 23 level lock released. These are what the AP stat-ups raise (the menu events 537 / 538).
+
+**Equipment totals CDB 16 "★装備品加算効果まとめ"** (14 items, each with a flat value "代入数値" and a percent "属性％"). Event 549 rebuilds it from the 5 equipped items (CDB 11 → UDB 15) using event 541, which maps item → UDB 15 field: item 0 max HP (field 8), 1 attack (7), 2 magic attack (16), 3 defense (9), 4 critical rate (10), 5 marking display rate (17), 6 auto HP recovery % (15), 7 impact up (12), 8 trick rate up (11), 9 EXP up % (13), 10 / 11 Linel up % (14) and cost (6), 12 / 13 SP recovery (18 / 19). The percent column is the **element set bonus**: equipping 3 / 4 / 5 pieces of one element (UDB 15 / CDB 13 "属性番号") gives 115 / 150 / 200 % (110 / 125 / 150 % for the two smaller slots) to that item's stat.
+
+**Your hit on the enemy** (attacker slot c3, skill id c0):
+1. `A = attack of the acting character (CDB9 field 1)`. A partner or the leader other than Rouge uses **Rouge's attack (CDB9 item 1) times the character's base ratio (UDB 10 field 32)** / 100; a backline caster (slot 5) uses CDB9 item 3's attack plus the equipment **magic attack** (CDB16 item 2) instead.
+2. `A += equipment flat attack (CDB16 item 1)`; if the percent column is at least 100: `A = A * percent / 100`.
+3. `A = A * skill power % (UDB 8 field 2) / 100`.
+4. `D = enemy defense (UDB 12 field 2)` (times the hidden-dungeon multiplier).
+5. **`damage = ((A / 2) - (D / 3)) * ~90 / 100`** (the multiply by 90 is a randomised op in the game).
+6. A backline caster multiplies by the current magic % (CDB3 item 0 field 16); the chant boost levels give 150 / 200 / 300 %.
+7. **Break bonus:** x1.5 while the enemy is broken this turn (V2200057 = 1); a **critical hit** (c70) is also x1.5.
+8. **Combo multiplier:** 100 % at combo 1, then x1.02 at 5+, x1.04 at 10+, x1.06 at 15+, x1.08 at 16+ (compounded).
+9. **`damage = min(damage, 9999)`, then `max(damage, 1)`.** "Super tough" enemies: V2200002 = 1 sets the damage to 1, = 2 sets it to 0. Then `CDB4 item 0 HP -= damage`, floored at 0. **Critical chance = (CDB9 critical rate of the leader + CDB16 item 4 flat) / 110.**
+- **Assassination = skill id 47:** the damage becomes the enemy's current HP (an instant kill), except enemies of type 5 where it is 20 % of max HP; resets the assassin chain counter V2200096. **Skill id 48** (a heavy finisher) does 50 % of max HP, or 20 % to type 3 enemies. Overkill mode (V2200059) sets the damage to the max HP.
+- **Break gauge:** skill impact % (UDB 8 field 9) times the enemy's max gauge (CDB4 item 0 field 7), or the flat impact (field 6 plus CDB16 item 7), is subtracted from CDB4 item 0 field 11; at 0 the enemy **breaks**: SP is **fully refilled** (CDB0 field 0 := field 1), the enemy takes x1.5 for the turn, the break is counted for the result bonus (V2200074). **Stun** (when your card count matches the enemy's, V2200056) heals 10 % of max HP (+10 % more with Sebas shop item 13).
+
+**The enemy's hit on you** (events 44, 34 with the attacker in slot 4-6):
+- **`damage = (((enemy attack (UDB 12 field 1) * hidden-dungeon multiplier * skill power % (UDB 13 field 2) / 100) / 2) - ((leader defense (CDB9 field 2) + equipment flat defense (CDB16 item 3)) * set % / 3)) * ~90 / 100`**, times 2 while the **Curse** anger skill is active, reduced by the guard rate (V2200051, from Rest and Protect), at least 1; then `CDB3 item 0 HP -= damage`, floored at 0.
+- The same skill also hits the party's break gauge (UDB 13 field 6 impact minus resistance / 3, about x0.9) and can reduce SP by 1 (field 4 interference success).
+
+## Anger skills (UDB 51, V2200079 / 80 / 81)
+Enemies with an anger gauge (UDB 11 field 33; max and auto rise in UDB 12 fields 13 / 14) count turns in V2200080 (+3 per qualifying hit, max 9). When it triggers, V2200079 holds the active anger skill number: **1 Curse** (allies take double damage, 4 turns), **2 Confusion** (one frontline skill disabled, 3), **3 Parry** (50 % chance to negate frontline attacks, 4), **4 Pressure** (allies' SP recovery -1, 2), **5 Instant Death** (after the grace turns the party's HP is zeroed, 10 turns), **6 Insanity** (allies take V2100069 % max HP, 2). Breaking the enemy halves the counter.
+
+## Chains, dual attacks and morale (events 43 / 61, 34)
+The leader and the partner acting inside a window count as a **dual** (V2200041 / 42 senses, window V2200043 = 30 frames) and chains of hits count in V2200064 (chain, with a V2200046 = 20 frame lockout) and V2200050 (combo). Each of your actions adds to morale (CDB3 item 0 field 12) by an amount scaled by the combo size (80 / 70 / 60 / 50 / 40 % steps), the magic boost level (150 / 200 / 300 %) and the Rinnel circle %; assassination multiplies it by 10. The result bonuses use the chain count and the stun / break flags.
+
+## Forced end events
+**Event 200 "forced end"** and **828 "forced draw"** are the battle teardown: reset the three enemy slots (CDB4 items 4 / 5 / 6 field 8 := 0), the four skill costs (to their initial values), break / stun / anger flags, chant power, morale and the backline permissions, return the hero to the saved dungeon tile (V2200069 / 70 / 71), and re-enter the dungeon loop (CALL 113); 828 also sets V2100021 = 151 for the field. Calling them from outside a running battle is not verified (the caller of the battle would continue afterwards).
+
+## The battle menu loop (input handling)
+Event 16's player turn is a polling loop: a label at index 2080 followed by `InputKey [c12, 4352, 147]` (the V key, magic boost) and `InputKey [c10, 65]` (arrows / confirm, no wait) every frame, jumping back at index 2480; the action keys use `[c34, 144]` / `[c55, 1]` reads. BanInput does not stop `InputKey`, so a cheat menu opened in a battle needs the same kind of pause guard as the dungeon loop: insert `IF M == 1 { wait 1; jump to the label }` right after that label. Enemy turns and animations are not input-driven and would keep running, so a battle menu should only open while the player-turn loop is active (event 44 could clear a "player turn" flag when the enemy turn starts, and the guard set it each frame). The ACT events 43 / 61 run as parallel events while V2100000 = 1.
 
 ## Rewards and results
 Event 4 (and 12, 569, 760, 855): the AP gain is the enemy's **EXP (UDB 12 field 20)** times a percentage that rises with story progress (100 % up to scenario 400, 130 % from 501, 160 % from 600, 200 % from 700, 300 % after) and with dungeon difficulty, plus result bonuses: stun success +5 %, break success +10 %, chain count, speed kill +5 / +10 / +20 %, +20 % for each dungeon goal met. It then calls **event 196** with the dropped Rinnel (UDB 12 field 21) and the AP: V2000002 (Linel) += Rinnel (doubled when V2100060 "double Rinnel from battles" is set by the hidden-dungeon perk), V2000001 (AP) += AP. The chest drop uses UDB 11 field 36 and V2200077 "chest guaranteed"; the rarity roll depends on UDB 15 field 5 of the dropped equipment. Event 708 / 843 are the result screens.
@@ -63,12 +91,13 @@ V2000052 "in the hidden dungeon" makes events 4, 23, 34 scale enemies: **V200005
 V2200029 / 31 / 33 enemy picture numbers, V2200021 leader picture, V2200050 combo count, V2200064 chain count, V2200057 "break check this turn", V2200059 overkill mode, V2200058 magic boost level, V2200052 backline chant started, V2200063 FST magic circle, V2200066 assassination active, V2200073 / 74 stun / break success flags, V2200079 / 80 / 81 anger skill state, V2200082 who struck the killing blow, V2200002 "super tough" handling, V2100025 / 26 max / current turn, V2100020 first strike, V2100018 no battle-music switch, V2200089 hunt in progress, V2300001 adventure boost, V2000059 "drew a battle card" (hidden dungeon).
 
 ## What this makes possible (ideas, untested)
-- **Party:** CDB3 item 0 field 0 := field 1 (full HP) and CDB0 field 0 := field 1 (full SP) at any time in a battle; set morale (CDB3 item 0 field 12) and hustle to max; set the Rinnel circle (field 17) for a standing damage bonus.
-- **Enemies:** set the active enemy's HP (CDB4 item 0 field 0) to 1 to end the fight at the next hit; fill its break gauge down (item 0 field 11 := 0) to force a break; zero the anger gauge.
-- **Damage:** the 9999 cap and the Rinnel circle percentage are the practical levers; both live in event 34 / CDB3.
-- **Rewards:** edit the AP and Rinnel the victory event hands out (UDB 12 fields 20 / 21 are data, so a patch of the generated events could scale them); force chest drops (V2200077 = 1).
-- **Escape / skip:** the forced-end events 200 / 828 end a battle; their safe use from a menu needs a look.
-- **Skills:** CDB5 learned flags (already on the cheat menu) and UDB 8 power values.
+- **Party:** CDB3 item 0 field 0 := field 1 (full HP), CDB0 field 0 := field 1 (full SP), morale (CDB3 item 0 field 12) and hustle to max, the Rinnel circle (field 17) for a standing damage bonus, CDB9 stats (attack, defense, critical rate, HP) edited directly.
+- **Enemies:** CDB4 item 0 field 0 := 1 (next hit ends it), break gauge field 11 := 0 (forces a break: SP refill and x1.5), zero the anger counter (V2200080 := 0) and V2200079 := 0 to cancel an active anger skill.
+- **Damage:** the only hard limit is the 9999 per-hit cap and the formula above; attack (CDB9 field 1), the skill power (UDB 8 field 2) and the equipment percent (CDB16) scale it.
+- **Skills:** use skill 47 (assassination) to one-shot normal enemies; CDB5 learned flags (already on the menu).
+- **Rewards:** AP and Linel come from UDB 12 fields 20 / 21 times the percent table; V2100060 doubles Linel; V2200077 := 1 forces the chest; equipment EXP / Linel up % (CDB16 items 9 / 10).
+- **Defeat:** the retry values V2900040 / 41 / 42 hold the HP / SP restored on retry.
+- **A battle menu:** feasible with the pause guard described above, limited to the player-turn phase.
 
 ## Not yet decoded
-The exact damage formula (the many equipment bonus terms from CDB 16), the card-type table in CDB 1 beyond the layout above, the per-enemy action events, the exact anger-skill effects, assassination (V2200066) rules, magic circle / chant details, the dual and chain bonus values, the ally AI of the partner, and how a battle ends in event 200 / 828. The battle menu's input handling (which InputKey reads freeze the turn) is also not traced; it matters for opening the cheat menu mid-battle.
+The card-hand semantics of CDB 1 beyond the layout (card states and the exact stun rule), the per-enemy action events (they all feed event 34), the exact randomisation of the "90 %" multiply, the Rinnel circle meaning (CDB3 field 17, event 97), the magic circle / chant details (events 72, 73, 186), the dual / chain bonus values in the result screen, the partner change (event 105) and the hidden-dungeon-specific battle (854, 855, 872). Battles started outside dungeons (field encounters, story battles) use the same events but different preparation (events 765, 925).

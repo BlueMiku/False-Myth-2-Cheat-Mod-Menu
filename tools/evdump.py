@@ -18,6 +18,21 @@ names = {}
 for m in re.finditer(r"^\| (\d+) \| \d+ \| (.*?) \| \d+ \|", open(FM2 + r"\docs\variables.md", encoding="utf-8").read(), re.M):
     names[int(m.group(1))] = m.group(2)
 
+# database names (UDB = user DB, CDB = runtime DB) for readable 250 commands
+_db = os.path.join(dump, "db")
+try:
+    UDB = json.load(open(os.path.join(_db, "DataBase.json"), encoding="utf-8"))["types"]
+    CDB = json.load(open(os.path.join(_db, "CDataBase.json"), encoding="utf-8"))["types"]
+except Exception:
+    UDB = CDB = []
+def dbname(kind, t, f):
+    tbl = {0: CDB, 2: UDB}.get(kind)
+    try:
+        T = tbl[t]; fn = T["data"][0]["data"][f]["name"] if T["data"] and T["data"][0].get("data") and isinstance(f, int) and f < len(T["data"][0]["data"]) else str(f)
+        return "%s%d(%s).%s" % ("CDB" if kind == 0 else "UDB", t, T["name"][:10], fn)
+    except Exception:
+        return "?%d.%s" % (t, f)
+
 def var(x):
     if not isinstance(x, int): return str(x)
     if 1600000 <= x < 1600100: return "c%d" % (x - 1600000)
@@ -42,7 +57,12 @@ for i, c in enumerate(d["commands"]):
     elif code == 111: txt = "IF " + " ".join(var(x) for x in a)
     elif code == 112: txt = "IFSTR %s %s" % (a, ss[:2])
     elif code == 122: txt = "str %s = %s" % (var(a[0]), (ss[0] if ss else "")[:60])
-    elif code == 250: txt = "DB type=%s item=%s field=%s packed=%s val=%s" % (var(a[0]) if a else "", var(a[1]), a[2], hex(a[3]), var(a[4]))
+    elif code == 250:
+        pk = a[3]; kind = (pk >> 8) & 0xF; rd = (pk >> 12) & 0xF; opn = ["=", "+=", "-=", "*=", "/=", "%=", "max=", "min="]
+        tconst = bool(pk >> 16 & 1)
+        tname = dbname(kind, a[0], a[2]) if tconst and (pk >> 16) & 4 else "type%s.field%s" % (var(a[0]), a[2])
+        if rd == 1: txt = "READ %s[item %s] -> %s" % (tname, var(a[1]), var(a[4]))
+        else: txt = "WRITE %s[item %s] %s %s" % (tname, var(a[1]), opn[(pk >> 4) & 7] if ((pk >> 4) & 7) < 8 else "op%d" % ((pk >> 4) & 7), var(a[4]))
     elif code in (101, 102, 103): txt = "%s %s" % (nm, [s[:70] for s in ss][:3])
     elif code == 210: txt = "CALL %s %s" % (a[0] - 500000 if a and a[0] >= 500000 else a[0], [var(x) for x in a[1:6]])
     else: txt = "%s %s %s" % (nm, [var(x) for x in a][:10], [s[:40] for s in ss][:2])
