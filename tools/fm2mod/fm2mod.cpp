@@ -358,7 +358,7 @@ int main(int argc, char** argv)
 				// --- dungeon state the game uses (see docs/dungeon-system.md)
 				const uint32_t DM = 2100047;                                          // menu opened by the dungeon opener (allocated, unreferenced by the game)
 				const uint32_t IN_DUNGEON = 2200017, ATTACK = 2100000, DUNGEON_ID = 2200001, LIGHT = 2100031, RABBIT_METAL = 2100032, RABBIT_TREASURE = 2100033;
-				const uint32_t APM = 2100039, LNM = 2100042;                          // battle reward multipliers (AP, Linel): 0 or 1 = normal, 2.. = times; allocated, unreferenced by the game
+				const uint32_t APM = 2100039, LNM = 2100042;                          // battle reward multipliers (AP, Linel) in units of 0.5: 2 = x1 (normal) ... 10 = x5, 0 = never set; allocated, unreferenced by the game
 				const uint32_t TM = 2100013, MI = 2100014;                            // mood editor: target value (0-100) and "initialised" flag (both allocated, unreferenced by the game)
 				// --- live equipment search variables (all allocated in SysDatabase and unreferenced by the game; see tools/find_free_strings.py for the strings)
 				const uint32_t TC[8] = {2000007, 2000016, 2000019, 2000025, 2000026, 2000049, 2000080, 2000081};   // typed characters (key codes), up to 8
@@ -579,12 +579,12 @@ int main(int argc, char** argv)
 					cc.insert(cc.begin(), tv.begin(), tv.end());
 				}
 				// --- Event 196 ("戦闘金リネル習得") pays the Linel (c0) and AP (c1) of every won battle (called by the victory events 4 and 569 as CALL 196(2, linel, ap)). The multipliers are applied to its two
-				// arguments before anything is added or shown: `if APM != 0 { c1 *= APM }`, `if LNM != 0 { c0 *= LNM }` (0 = never set = normal).
+				// arguments before anything is added or shown: `if APM != 0 { c1 *= APM; c1 /= 2 }`, `if LNM != 0 { c0 *= LNM; c0 /= 2 }` (the variables count half steps: 2 = x1, 3 = x1.5 ... 10 = x5; 0 = never set = normal).
 				{
 					auto& cc = ce.m_events.at(196).m_commands;
 					FM2::Cmds tv; EB b(tv);
-					b.ifEq(APM, 0, [] {}, [&] { b.mul(C1, APM); }, true);
-					b.ifEq(LNM, 0, [] {}, [&] { b.mul(C0, LNM); }, true);
+					b.ifEq(APM, 0, [] {}, [&] { b.mul(C1, APM); b.cmd(CT::SetVariable, {C1, 2, 0, 0x400}); }, true);
+					b.ifEq(LNM, 0, [] {}, [&] { b.mul(C0, LNM); b.cmd(CT::SetVariable, {C0, 2, 0, 0x400}); }, true);
 					cc.insert(cc.begin(), tv.begin(), tv.end());
 				}
 				// --- The battle menu loop (event 16) reads input with InputKey in several loops (main selection, magic selection, ...) and BanInput does not stop that. A pause guard goes in front of
@@ -770,7 +770,7 @@ int main(int argc, char** argv)
 					auto goCurrency = [&] { b.set(PG, 1); b.set(S, CUR_CUSTOM_ROW); };               // back from the custom-amount page (opened from Currency)
 
 					struct Row { std::wstring text; std::function<void()> act; bool nofb = false; };   // nofb: no feedback toast (navigation rows, rows that close the menu)
-					auto enterReward = [&] { b.ifEq(APM, 0, [&] { b.set(APM, 1); }); b.ifEq(LNM, 0, [&] { b.set(LNM, 1); }); };   // 0 means never set: show x1
+					auto enterReward = [&] { for (uint32_t v : {APM, LNM}) { b.ifEq(v, 0, [&] { b.set(v, 2); }); b.ifOp(v, 10, 0, [&] { b.set(v, 10); }); } };   // 0 = never set: start at x1; keep 2..10 (half steps, x1 to x5)
 					struct Pg { std::wstring title; std::vector<Row> rows; };
 					std::vector<Pg> pages;
 
@@ -1061,10 +1061,10 @@ int main(int argc, char** argv)
 						bp.rows.push_back({L"Close menu", close, true});
 						pages.push_back(bp);
 						if ((int)pages.size() - 1 != BATTLE_PG) throw std::runtime_error("battle page index mismatch");
-						// 10) Reward multipliers (REWARD_PG): applied by the patch in event 196 to every won battle's Linel and AP. Left / Right on the first two rows change the value (1 to 20).
+						// 10) Reward multipliers (REWARD_PG): applied by the patch in event 196 to every won battle's Linel and AP. Left / Right on the first two rows change the value in steps of 0.5 (x1 to x5); draw() prints the value text per step.
 						Pg rp; rp.title = L"REWARD MULTIPLIERS (battle wins)";
-						rp.rows.push_back({L"AP gain: x\\v1[39]    (Left / Right: 1 to 20)", [] {}, true});
-						rp.rows.push_back({L"Linel gain: x\\v1[42]    (Left / Right: 1 to 20)", [] {}, true});
+						rp.rows.push_back({L"AP gain", [] {}, true});
+						rp.rows.push_back({L"Linel gain", [] {}, true});
 						rp.rows.push_back({L"<  Back", [&] { b.ifEq(DM, 2, [&] { b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 8); }, [&] { b.set(PG, 0); b.set(S, PS); }, true); }});
 						pages.push_back(rp);
 						if ((int)pages.size() - 1 != REWARD_PG) throw std::runtime_error("reward page index mismatch");
@@ -1082,7 +1082,13 @@ int main(int argc, char** argv)
 								{
 									b.pic({32, PIC_TITLE, 0, 1, 1, 1, 255, 60, 30, 120, 0}, pages[p].title);
 									for (int i = 0; i < MAXR; i++)
-										b.pic({32, PIC_ITEM + (uint32_t)i, 0, 1, 1, 1, 255, 100, baseY + stepY * (uint32_t)i, 85, 0}, i < (int)pages[p].rows.size() ? pages[p].rows[i].text : std::wstring(L" "));
+									{
+										auto rowPic = [&](const std::wstring& t) { b.pic({32, PIC_ITEM + (uint32_t)i, 0, 1, 1, 1, 255, 100, baseY + stepY * (uint32_t)i, 85, 0}, t); };
+										rowPic(i < (int)pages[p].rows.size() ? pages[p].rows[i].text : std::wstring(L" "));
+										if ((int)p == REWARD_PG && i < 2)    // multiplier rows: the value is a number of half steps, so the text is chosen per value (x1.0 ... x5.0)
+											for (uint32_t n = 2; n <= 10; n++)
+												b.ifEq(i == 0 ? APM : LNM, n, [&, n] { rowPic(std::wstring(i == 0 ? L"AP gain: x" : L"Linel gain: x") + std::to_wstring(n / 2) + (n % 2 ? L".5" : L".0") + L"    (Left / Right: steps of 0.5, x1 to x5)"); });
+									}
 								}
 							});
 						b.set(C4, S); b.mul(C4, stepY); b.add(C4, baseY);      // cursor y = baseY + stepY*S
@@ -1182,7 +1188,7 @@ int main(int argc, char** argv)
 						b.ifEq(C1, (uint32_t)SEARCH_PG, [&] { searchPage(false); });
 						b.ifEq(C1, (uint32_t)CUSTOM_PG, [&] { b.ifEq(C2, 0, [&] { b.sub(CA, STEP); }); });
 						b.ifEq(C1, (uint32_t)LOVE_PG, [&] { b.ifEq(C2, 0, [&] { b.ifEq(TL, 0, [] {}, [&] { b.sub(TL, 1); }, true); }); });   // love target level 0..10
-						b.ifEq(C1, (uint32_t)REWARD_PG, [&] { b.ifEq(C2, 0, [&] { b.ifEq(APM, 1, [] {}, [&] { b.sub(APM, 1); }, true); }); b.ifEq(C2, 1, [&] { b.ifEq(LNM, 1, [] {}, [&] { b.sub(LNM, 1); }, true); }); });   // multipliers 1..20
+						b.ifEq(C1, (uint32_t)REWARD_PG, [&] { b.ifEq(C2, 0, [&] { b.ifEq(APM, 2, [] {}, [&] { b.sub(APM, 1); }, true); }); b.ifEq(C2, 1, [&] { b.ifEq(LNM, 2, [] {}, [&] { b.sub(LNM, 1); }, true); }); });   // multipliers 2..10 half steps
 						b.ifEq(C1, (uint32_t)MOOD_PG, [&] { b.ifEq(C2, 0, [&] { b.sub(TM, 10); b.ifBelowZero(TM, [&] { b.set(TM, 0); }); }); });   // mood target 0..100 in steps of 10
 					};
 					auto onRight = [&]
@@ -1194,7 +1200,7 @@ int main(int argc, char** argv)
 						b.ifEq(C1, (uint32_t)SEARCH_PG, [&] { searchPage(true); });
 						b.ifEq(C1, (uint32_t)CUSTOM_PG, [&] { b.ifEq(C2, 0, [&] { b.add(CA, STEP); }); });
 						b.ifEq(C1, (uint32_t)LOVE_PG, [&] { b.ifEq(C2, 0, [&] { b.add(TL, 1); b.ifEq(TL, 11, [&] { b.set(TL, 10); }); }); });
-						b.ifEq(C1, (uint32_t)REWARD_PG, [&] { b.ifEq(C2, 0, [&] { b.add(APM, 1); b.ifEq(APM, 21, [&] { b.set(APM, 20); }); }); b.ifEq(C2, 1, [&] { b.add(LNM, 1); b.ifEq(LNM, 21, [&] { b.set(LNM, 20); }); }); });
+						b.ifEq(C1, (uint32_t)REWARD_PG, [&] { b.ifEq(C2, 0, [&] { b.add(APM, 1); b.ifEq(APM, 11, [&] { b.set(APM, 10); }); }); b.ifEq(C2, 1, [&] { b.add(LNM, 1); b.ifEq(LNM, 11, [&] { b.set(LNM, 10); }); }); });
 						b.ifEq(C1, (uint32_t)MOOD_PG, [&] { b.ifEq(C2, 0, [&] { b.add(TM, 10); b.ifOp(TM, 100, 0, [&] { b.set(TM, 100); }); }); });   // (op 0 is a strict ">" here)
 					};
 					// cancel = "go to the parent page": the main page closes; pages listed in parentOf go to their parent (cursor on the row they were opened from);

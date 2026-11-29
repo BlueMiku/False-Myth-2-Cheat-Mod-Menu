@@ -32,7 +32,7 @@ Using the cheat menu (on the field; inside a dungeon it shows the dungeon cheats
   Up/Down = select, Left/Right = change page or amount (hold to repeat), Z / Enter / pad confirm button = use, X / Esc / pad back button = back
   Pages: Currency & items, Time, Unlocks (incl. album scenes), Floor-skip flags, Map zoom, Move speed, Warp to map,
   Party / items / shop (give equipment with live search, love level, skills, shop perks).
-  Reward multipliers: AP and Linel from won battles x1 to x20 (Left/Right on the row; reachable from the main page and the battle page).
+  Reward multipliers: AP and Linel from won battles x1 to x5 in steps of 0.5 (Left/Right on the row; reachable from the main page and the battle page).
   Battle page: refill HP, refill SP, max morale, casting gauge max, enemy HP 1, break gauge 0, cancel anger, cancel enemy cards.
   Dungeon page: refill HP, refill SP, hustle gauge, light, complete goals, force rabbits.
   Menu entries marked (untested) could not be checked yet because the related game area is not unlocked.
