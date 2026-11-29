@@ -1036,6 +1036,8 @@ int main(int argc, char** argv)
 						Pg bp; bp.title = L"BATTLE CHEATS";
 						bp.rows.push_back({L"Refill HP and SP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});
 						bp.rows.push_back({L"Max morale (full magic multiplier)", [&] { b.dbRead(3, 0, 13, C3); b.dbWrite(3, 0, 12, C3); }});
+						// casting gauge (bottom right %): event 73 shows morale * 100 / max morale, capped at 150 %; max morale can be 0 outside a chant, so it is given a value first
+						bp.rows.push_back({L"Casting gauge to max (150%)", [&] { b.dbRead(3, 0, 13, C3); b.ifOp(C3, 0, 3, [&] { b.set(C3, 100); b.dbWrite(3, 0, 13, C3); }); b.mul(C3, 3); b.cmd(CT::SetVariable, {C3, 2, 0, 0x400}); b.dbWrite(3, 0, 12, C3); b.set(C3, 150); b.dbWrite(3, 0, 16, C3); }});
 						bp.rows.push_back({L"Enemy HP to 1 (the next hit kills it)", [&] { b.dbWrite(4, 0, 0, 1); }});
 						bp.rows.push_back({L"Break gauge to 0 (the next hit breaks it)", [&] { b.dbWrite(4, 0, 11, 0); }});
 						bp.rows.push_back({L"Cancel the enemy's anger skill", [&] { b.set(2200079, 0); b.set(2200080, 0); }});
@@ -1205,14 +1207,15 @@ int main(int argc, char** argv)
 						// result 8 = up, 2 = down, 10 = confirm, 11 = cancel (0 = nothing); works while BanInput is active (verified)
 						b.cmd(CT::InputKey, {C0, BASIC_DIR4_OK_CANCEL});
 						// In a battle the game rewrites the gamepad's OK / cancel / sub button assignments (event 923, "battle joycon layout": OK takes the player's saved SUB button), so the basic
-						// confirm never comes from the usual button. In a battle-opened menu (DM == 2) the face buttons are therefore read directly: pad A (code 301) = confirm, pad B (302) = cancel
-						// (codes from the earlier pad probe: L1 305, R1 306, Select 307, Start 308, L3 309, R3 310, i.e. XInput order A, B, X, Y = 301..304).
+						// confirm never comes from the usual button, while the basic cancel still comes from the saved cancel button. In a battle-opened menu (DM == 2) the two main face buttons are
+						// therefore also read directly, but only when the basic input reported nothing: whichever of pad 301 / 302 (XInput A / B) is down confirms. The button the player set as
+						// "back" already arrived as a basic cancel, so it never reaches this check; this works for either controller layout (codes from the pad probe: L1 305 ... R3 310, A B X Y = 301..304).
 						b.ifEq(DM, 2, [&]
 						{
 							b.ifEq(C0, 0, [&]
 							{
 								b.cmd(CT::InputKey, {C3, 4608, PAD_A});
-								b.ifEq(C3, PAD_A, [&] { b.set(C0, 10); }, [&] { b.cmd(CT::InputKey, {C3, 4608, PAD_B}); b.ifEq(C3, PAD_B, [&] { b.set(C0, 11); }); }, true);
+								b.ifEq(C3, PAD_A, [&] { b.set(C0, 10); }, [&] { b.cmd(CT::InputKey, {C3, 4608, PAD_B}); b.ifEq(C3, PAD_B, [&] { b.set(C0, 10); }); }, true);
 							});
 						});
 						b.cmd(CT::InputKey, {C4, 4352, KEY_OPEN});
