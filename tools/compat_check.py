@@ -1,4 +1,4 @@
-"""Compare two WolfTL dumps (stock Steam vs patched) for everything the cheat mod depends on.
+﻿"""Compare two WolfTL dumps (stock Steam vs patched) for everything the cheat mod depends on.
 usage: python -I -X utf8 tools/compat_check.py <stock_dump_dir> <patched_dump_dir> <mod CommonEvent.dat built from the patched data>
 A dump dir contains common/, mps/ and db/ (WolfTL --create output)."""
 import json, glob, os, re, subprocess, sys, collections, hashlib
@@ -42,7 +42,7 @@ for i, why in sorted(used.items()):
 # 2. blank slots the mod uses
 print("\n[2] reusable slots still blank in the patched data:")
 bad = []
-for s in [6, 7, 8, 9, 10, 11, 82, 500, 929, 933, 934, 935, 936, 937, 938]:
+for s in [6, 7, 8, 9, 10, 11, 82, 500, 592, 929, 933, 934, 935, 936, 937, 938]:
     d = json.load(open(ef[s], encoding="utf-8"))
     if len(d["commands"]) != 0 or os.path.basename(ef[s]).split("_", 1)[1].replace(".json", "").strip():
         bad.append(s)
@@ -105,3 +105,4 @@ for f in glob.glob(os.path.join(FULL, "common", "*.json")) + glob.glob(os.path.j
     walk_ints(json.load(open(f, encoding="utf-8")), cbt)
 missing = [(r[4], r[0]) for r in rows if (int(r[0]), int(r[1]), int(r[2])) not in tele]
 print("\n[5] warp targets: %d, still found as teleports in patched data: %d, missing: %s" % (len(rows), len(rows) - len(missing), missing[:10] or "none"))
+

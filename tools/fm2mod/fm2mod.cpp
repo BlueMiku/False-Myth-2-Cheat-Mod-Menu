@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include <windows.h>
@@ -547,12 +548,14 @@ int main(int argc, char** argv)
 					b.ifEq(M, 1, [&] { b.cmd(CT::Wait, {1}); b.out.push_back(std::make_shared<Command::Command>(CT::JumpLabel, uInts{}, tStrings{L"fm2pause"}, b.ind)); });
 					c113.insert(c113.begin() + at, tv.begin(), tv.end());
 				}
-				// --- Event B (slot 933): the BATTLE opener. The game drives a battle with V2100000 as a state machine: 3 = the player's command phase (event 16 auto-runs), 1 = your actions play
-				// (event 43 parallel), 2 = the enemy turn (event 44 parallel). This opener is parallel while V2100000 == 3, i.e. only while you are choosing commands.
+				// --- Events B (slot 933) and B2 (slot 592): the BATTLE openers. The game drives a battle with V2100000 as a state machine: 3 = the command phase (event 16 auto-runs), 1 = the ACTION phase
+				// (you attack in real time: the parallel events 17 / 18 / 80 / 92 read the keys every frame, 43 keeps the timers), 2 = the enemy turn (event 44 parallel). A parallel event can test only one value,
+				// so there is one opener for V2100000 == 3 (933) and one for V2100000 == 1 (592). They only act while the menu is closed (M == 0).
+				for (auto [slot, phase, nm] : {std::tuple<int, uint32_t, const wchar_t*>{933, 3, L"FM2 battle menu open (command phase)"}, {592, 1, L"FM2 battle menu open (action phase)"}})
 				{
-					auto& ev = ce.m_events.at(933);
-					ev.m_unknown1 = (ATTACK << 8) | 0x22; ev.m_unknown2 = src.m_unknown2; ev.m_unknown2[1] = 3;
-					ev.m_name = L"FM2 battle menu open";
+					auto& ev = ce.m_events.at(slot);
+					ev.m_unknown1 = (ATTACK << 8) | 0x22; ev.m_unknown2 = src.m_unknown2; ev.m_unknown2[1] = phase;
+					ev.m_name = nm;
 					ev.m_commands.clear();
 					EB b(ev.m_commands);
 					auto openBattle = [&] { b.cmd(CT::Picture, {2, 99950, 0}); b.cmd(CT::Picture, {2, 99951, 0}); b.set(CL, 0); b.set(M, 1); b.set(PG, (uint32_t)BATTLE_PG); b.set(S, 0); b.set(DM, 1); b.cmd(CT::BanInput, {banMask}); };
@@ -562,6 +565,15 @@ int main(int argc, char** argv)
 						b.cmd(CT::InputKey, {C1, 4608, PAD_L3}); b.cmd(CT::InputKey, {C2, 4608, PAD_R3});
 						b.ifEq(C1, PAD_L3, [&] { b.ifEq(C2, PAD_R3, [&] { b.ifEq(LC, 0, [&] { b.set(LC, 1); openBattle(); }); }, [&] { b.set(LC, 0); }, true); }, [&] { b.set(LC, 0); }, true);
 					});
+				}
+				// --- In the action phase the parallel events 17 (partner), 18 (leader), 80 (backline), 92 (change) and 43 (timers) run once per frame and read the keys / advance the timers. While the menu is
+				// open each of them starts with `if M == 1 { break event }`, so no key reaches the battle and the phase cannot end (43 is what moves V2100000 on to the enemy turn).
+				for (int evId : {17, 18, 80, 92, 43})
+				{
+					auto& cc = ce.m_events.at(evId).m_commands;
+					FM2::Cmds tv; EB b(tv);
+					b.ifEq(M, 1, [&] { b.cmd(CT::BreakEvent); });
+					cc.insert(cc.begin(), tv.begin(), tv.end());
 				}
 				// --- The battle menu loop (event 16) reads input with InputKey in several loops (main selection, magic selection, ...) and BanInput does not stop that. A pause guard goes in front of
 				// every one of them:  label fm2bpN; if M == 1 { wait 1; jump fm2bpN }.
