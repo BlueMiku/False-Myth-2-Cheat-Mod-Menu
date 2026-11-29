@@ -601,8 +601,7 @@ int main(int argc, char** argv)
 					cc.insert(cc.begin() + at + 1, tv.begin(), tv.end());
 				}
 				// --- Treasure chest cheats, patched into the victory events 4 and 569 (see docs/battle-system.md): (1) before CALL 117 (draws the overkill number) `if CHF != 0 { V2200072 = 999 }`, so the
-				// chest roll (V2200072 > random 1..100) always succeeds and the screen shows 999 %; (2) before the chest-type thresholds `if CHR != 0 { c50 = 3 }` (the best chest type), and (3) just before
-				// the first rarity roll (`c67 = random 1..1000`; event 4 sets `c70 = 1` right before it, event 569 picks candidates by their rarity c66) `if CHR != 0 { if c51 != 1 { c62 = 1000 } }`, which makes the game's top-rarity roll always succeed (the game's own difficulty caps still apply; difficulty 1 is left alone).
+				// chest roll (V2200072 > random 1..100) always succeeds and the screen shows 999 %; (2) Best chest rarity (CHR): chest type 3 above difficulty 3, plus the best rarity the difficulty's rank range contains (event 4: c70, event 569: the c62-c64 reject thresholds).
 				for (int evId : {4, 569})
 				{
 					auto& cc = ce.m_events.at(evId).m_commands;
@@ -616,9 +615,31 @@ int main(int argc, char** argv)
 					}
 					if (n117 != 1 || n70 != 1 || i50 < 0 || i50 > i70 || i117 > i50) throw std::runtime_error("victory event " + std::to_string(evId) + ": chest patch anchors not found as expected (117: " + std::to_string(n117) + ", c70=1: " + std::to_string(n70) + ")");
 					auto put = [&](int at, std::function<void(EB&)> f) { FM2::Cmds tv; EB b(tv); b.ind = cc[at]->m_indent; f(b); cc.insert(cc.begin() + at, tv.begin(), tv.end()); };
-					put(i70, [&](EB& b) { b.ifEq(CHR, 0, [] {}, [&] { b.ifEq(1600051, 1, [] {}, [&] { b.set(1600062, 1000); }, true); }, true); });
-					put(i50, [&](EB& b) { b.ifEq(CHR, 0, [] {}, [&] { b.set(1600050, 3); }, true); });
-					put(i117, [&](EB& b) { b.ifEq(CHF, 0, [] {}, [&] { b.set(2200072, 999); }, true); });
+					// Best chest rarity. Event 4 picks the pool by EXACT rarity (`c70 == rarity`), event 569 picks a random item and rejects it when its rarity does not match the roll, so the "best" rarity has to be one the
+					// difficulty's rank range really contains (difficulty 2-3: 2, 4-5: 3, 6+: 4) or the pool is empty (DB error) / the retry never ends. c51 = difficulty (valid in both events at these anchors).
+					const bool ev4 = (evId == 4);
+					int i649 = -1;
+					if (ev4)
+						for (size_t i = i70; i < cc.size(); i++)
+							if (cc[i]->m_cid == CT::VariableCondition && cc[i]->m_args.size() >= 4 && cc[i]->m_args[0] == 1 && cc[i]->m_args[1] == 1600050 && cc[i]->m_args[2] == 3) { i649 = (int)i; break; }
+					if (ev4 && i649 < 0) throw std::runtime_error("victory event 4: 'if c50 == 3' anchor not found");
+					auto best = [&](EB& b) {
+						b.ifEq(CHR, 0, [] {}, [&] {
+							b.ifOp(1600051, 3, 0, [&] { b.set(1600050, 3); });
+							if (ev4) { b.ifOp(1600051, 1, 0, [&] { b.set(1600070, 2); }); b.ifOp(1600051, 3, 0, [&] { b.set(1600070, 3); }); b.ifOp(1600051, 5, 0, [&] { b.set(1600070, 4); }); }
+							else {
+								b.set(1600062, 0); b.set(1600063, 0); b.set(1600064, 0);
+								b.ifOp(1600051, 1, 0, [&] { b.set(1600064, 1000); });
+								b.ifOp(1600051, 3, 0, [&] { b.set(1600064, 0); b.set(1600063, 1000); });
+								b.ifOp(1600051, 5, 0, [&] { b.set(1600063, 0); b.set(1600062, 1000); });
+							}
+						}, true);
+					};
+					std::vector<std::pair<int, std::function<void(EB&)>>> ps;
+					ps.push_back({i117, [&](EB& b) { b.ifEq(CHF, 0, [] {}, [&] { b.set(2200072, 999); }, true); }});
+					ps.push_back({ev4 ? i649 : i70, best});
+					std::sort(ps.begin(), ps.end(), [](auto& x, auto& y) { return x.first > y.first; });
+					for (auto& pr : ps) put(pr.first, pr.second);
 				}
 				// --- The battle menu loop (event 16) reads input with InputKey in several loops (main selection, magic selection, ...) and BanInput does not stop that. A pause guard goes in front of
 				// every one of them:  label fm2bpN; if M == 1 { wait 1; jump fm2bpN }.
