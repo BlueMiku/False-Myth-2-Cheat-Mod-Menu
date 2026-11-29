@@ -33,7 +33,7 @@ Using the cheat menu (on the field; inside a dungeon it shows the dungeon cheats
   Pages: Currency & items, Time, Unlocks (incl. album scenes), Floor-skip flags, Map zoom, Move speed, Warp to map,
   Party / items / shop (give equipment with live search, love level, skills, shop perks).
   Battle page: refill HP, refill SP, max morale, casting gauge max, enemy HP 1, break gauge 0, cancel anger, cancel enemy cards.
-  Dungeon page: refill HP/SP, hustle gauge, light, complete goals, force rabbits.
+  Dungeon page: refill HP, refill SP, hustle gauge, light, complete goals, force rabbits.
   Menu entries marked (untested) could not be checked yet because the related game area is not unlocked.
 
 Command line (optional)

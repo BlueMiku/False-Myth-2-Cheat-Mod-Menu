@@ -17,7 +17,7 @@ Press **F6** (keyboard) or hold **L3 + R3** (controller) on the field and a menu
 | **Map zoom** | 100 to 300 %, and it stays when you change map |
 | **Move speed** | Walking speed 2 to 8 |
 | **Warp to map** | 41 destinations with proper arrival points; Left/Right flips pages |
-| **Dungeon menu** | Inside a dungeon the menu swaps to dungeon cheats: refill HP and SP, max the hustle gauge and light, complete the goals, force the metal / treasure rabbit |
+| **Dungeon menu** | Inside a dungeon the menu swaps to dungeon cheats: refill HP, refill SP, max the hustle gauge and light, complete the goals, force the metal / treasure rabbit |
 | **Battle menu** | During your command phase in a battle the menu swaps to battle cheats: refill HP, refill SP, max morale, casting gauge to max, enemy HP to 1, break gauge to 0, cancel the anger skill, cancel all enemy cards (new, untested) |
 | **Party, items & shop** | Give any of 188 pieces of equipment (browse everything, filter by type, find by first letter, or **live search by typing**), set the love level and the mood of each heroine, learn all skills, make every shop perk purchasable |
 

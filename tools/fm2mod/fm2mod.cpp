@@ -1020,7 +1020,8 @@ int main(int argc, char** argv)
 							b.dbReadUdbItemVar(14, DUNGEON_ID, 24, C3); b.dbWrite(0, 0, 22, C3);
 						};
 						Pg dp; dp.title = L"DUNGEON CHEATS";
-						dp.rows.push_back({L"Refill HP and SP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});   // CDB 3 item 0 = whole party HP (0 = now, 1 = max); CDB 0 = action gauge (SP)
+						dp.rows.push_back({L"Refill HP", [&] { b.dbRead(3, 0, 1, C3); b.dbWrite(3, 0, 0, C3); }});
+						dp.rows.push_back({L"Refill SP", [&] { b.dbRead(0, 0, 1, C3); b.dbWrite(0, 0, 0, C3); }});   // CDB 3 item 0 = whole party HP (0 = now, 1 = max); CDB 0 = action gauge (SP)
 						dp.rows.push_back({L"Hustle gauge to max (30)", [&] { b.dbWrite(3, 0, 20, 30); }});                                                       // CDB 3 item 0 field 20, drawn "N/30" by event 114
 						dp.rows.push_back({L"Light level to max", [&] { b.set(LIGHT, 5); }});                                                                       // V2100031, the game's own cap is 5
 						dp.rows.push_back({L"Complete all goals (kills, points, special)", completeGoals});

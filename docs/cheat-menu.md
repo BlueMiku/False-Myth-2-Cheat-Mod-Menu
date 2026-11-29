@@ -160,4 +160,4 @@ Test report (DualShock, the game's "JRPG" pad layout with circle = confirm, cros
 New battle row **Casting gauge to max (150%)**: the bottom-right gauge is CDB3 item 0 field 16 ("現在魔法％割合"), which event 73 recomputes every frame as morale (field 12) * 100 / max morale (field 13), capped at 150. The row makes sure max morale is non-zero (sets 100 when it is 0, since it can be 0 outside a chant), writes morale = max * 3 / 2 and sets field 16 := 150 at once.
 
 ### Round 17e — separate HP and SP refill in battle (2026-11-29)
-The battle page's "Refill HP and SP" row is now two rows, "Refill HP" (CDB3 item 0 field 0 := field 1) and "Refill SP" (CDB0 field 0 := field 1). The dungeon page keeps its combined row.
+The battle page's "Refill HP and SP" row is now two rows, "Refill HP" (CDB3 item 0 field 0 := field 1) and "Refill SP" (CDB0 field 0 := field 1). The dungeon page was split the same way afterwards.
