@@ -161,3 +161,8 @@ New battle row **Casting gauge to max (150%)**: the bottom-right gauge is CDB3 i
 
 ### Round 17e — separate HP and SP refill in battle (2026-11-29)
 The battle page's "Refill HP and SP" row is now two rows, "Refill HP" (CDB3 item 0 field 0 := field 1) and "Refill SP" (CDB0 field 0 := field 1). The dungeon page was split the same way afterwards.
+
+## Round 18 — AP and Linel gain multipliers (2026-11-29) — UNTESTED
+Every won battle pays through **event 196** ("戦闘金リネル習得"), called by the victory events 4 and 569 as `CALL 196(2, linel, ap)`, so c0 = Linel and c1 = AP; it adds them to V2000002 / V2000001 (the hidden-dungeon branch too) and draws the result digits. The generator inserts two commands at the start of event 196: `if APM != 0 { c1 *= APM }` and `if LNM != 0 { c0 *= LNM }`, so both the payout and the on-screen numbers are multiplied. Variables: APM = V2100039, LNM = V2100042 (spare 1, unreferenced by the game, 0 = never set = normal).
+- **Page REWARD MULTIPLIERS** (REWARD_PG): rows "AP gain: xN" and "Linel gain: xN" (Left / Right on the row, 1 to 20; the page sets 0 to 1 when opened), Back. Reached from the main page ("Reward multipliers (AP, Linel)") and from the battle page; Back / cancel returns to whichever page opened it (DM == 2 means battle).
+- Not covered: AP / Linel from other sources (dungeon exit reward, minigames, shops, events). Only battle wins are multiplied. The values are stored in the save like any other game variable.
